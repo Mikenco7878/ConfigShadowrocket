@@ -17,9 +17,9 @@ const groupTitle = 'Photobooth MKC ' + String.fromCodePoint(0x1f4f8);
 const selectionFlags = ['camera_filters_enabled', 'camera_filter_enabled', 'filter_selection_enabled',
   'camera_filter_sheet_selection_enabled', 'sheet_filters_selectable', 'dismiss_filter_sheet_on_select'];
 
-function run(file, request, response, argument) {
+function run(file, request, response, argument, globals = {}) {
   const results = [], logs = [];
-  const context = { $request: request, $argument: argument, $done: value => results.push(value), console: { log: line => logs.push(line) } };
+  const context = { $request: request, $argument: argument, $done: value => results.push(value), console: { log: line => logs.push(line) }, ...globals };
   if (response !== undefined) context.$response = response;
   vm.runInNewContext(read(file), context, { timeout: 1000 });
   assert.equal(results.length, 1, '$done must be called exactly once');
@@ -103,7 +103,7 @@ test('Noel candidate includes its own name and thumbnail, with an unchanged nati
   assert.equal(manifest.registration.catalog_definition_emitted, true);
   assert.equal(manifest.registration.custom_filter_registered, true);
   assert.equal(manifest.registration.backend_connected, false);
-  assert.equal(manifest.registration.device_verified, false);
+  assert.equal(manifest.registration.device_verified, true);
   for (const key of ['remoteFilters', 'remote_filters', 'filters']) {
     assert.equal(configured[key].length, 1);
     const frame = configured[key][0];
@@ -353,6 +353,56 @@ test('image probe emits names/types but no credentials, IDs, image or URL values
   assert(value.fields.some(field => field.name === 'data.<other>'));
 });
 
+test('M1 identifies image transport and nested carrier fields without logging values', () => {
+  const body = JSON.stringify({ data: { filter_id: id,
+    image: { base64: 'iVBORw0KGgoSECRET_PNG', url: 'https://private.invalid/?token=SECRET_URL' },
+    inputImage: 'data:image/jpeg;base64,SECRET_JPEG', output_image: '/9j/SECRET_JPEG',
+    imageData: 'UklGRSECRET_WEBP', token: { image: 'SECRET_CREDENTIAL' } } });
+  const value = summary(probe(body).logs);
+  assert.equal(value.build, '20261206_m0_m1_14');
+  assert.equal(value.mkc_template_in_allowed_fields, true);
+  const fields = Object.fromEntries(value.fields.map(field => [field.name, field]));
+  assert.equal(fields['data.image.base64'].transport, 'png_base64_hint');
+  assert.equal(fields['data.image.url'].transport, 'https_url');
+  assert.equal(fields['data.inputImage'].transport, 'image_data_url');
+  assert.equal(fields['data.output_image'].transport, 'jpeg_base64_hint');
+  assert.equal(fields['data.imageData'].transport, 'webp_base64_hint');
+  assert(!fields['data.token.image']);
+  for (const secret of ['SECRET', id, 'private.invalid', 'data:image/jpeg']) assert(!JSON.stringify(value).includes(secret));
+});
+
+test('M1 only reports the persisted bridge setting state and never writes or reveals credentials', () => {
+  for (const [raw, expected] of [[undefined, 'missing'], ['', 'missing'], ['{SECRET', 'invalid'],
+    ['[]', 'invalid'], [JSON.stringify({ enabled: false, backend_token: 'SECRET_TOKEN' }), 'disabled'],
+    [JSON.stringify({ enabled: true, backend_origin: 'https://SECRET.invalid', backend_token: 'SECRET_TOKEN' }), 'enabled']]) {
+    let writes = 0;
+    const { result, logs } = run('scripts/ptb_image_metadata.js', { url: imageUrl, method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: '{}' }, undefined, 'metadata', {
+      $persistentStore: { read: key => { assert.equal(key, 'MKC_PTB_BACKEND_CONFIG_V1'); return raw; }, write: () => { writes++; } }
+    });
+    assert.deepEqual(result, {});
+    assert.equal(summary(logs).persisted_bridge_config, expected);
+    assert.equal(writes, 0);
+    assert(!logs.join('').includes('SECRET'));
+  }
+  assert.equal(summary(probe('{}').logs).persisted_bridge_config, 'unavailable');
+});
+
+test('M1 handles photo envelopes above 2 MiB and allowlists error labels without exporting messages', () => {
+  const body = JSON.stringify({ data: { image: 'A'.repeat(2 * 1024 * 1024 + 32) } });
+  const value = summary(probe(body).logs);
+  assert.equal(value.body_state, 'json_shape_only');
+  assert.equal(value.body_bytes, Buffer.byteLength(body));
+  assert.equal(value.fields.find(field => field.name === 'data.image').transport, 'base64_hint');
+  for (const [status, expected] of [['UNAVAILABLE', 'UNAVAILABLE'], ['SECRET_UNKNOWN', 'other']]) {
+    const result = probe(undefined, undefined, {}, { status: 503, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ error: { status, message: 'SECRET_MESSAGE', details: { SECRET_KEY: 'SECRET_DETAIL' } } }) });
+    assert.equal(summary(result.logs).error_status, expected);
+    assert.equal(summary(result.logs).http_status, 503);
+    assert(!result.logs.join('').includes('SECRET'));
+  }
+});
+
 test('probe handles invalid JSON, empty, binary, unavailable and oversized bodies', () => {
   for (const [body, type, expected] of [
     ['{SECRET_INVALID', 'application/json', 'invalid_json'],
@@ -360,7 +410,7 @@ test('probe handles invalid JSON, empty, binary, unavailable and oversized bodie
     [undefined, 'application/json', 'unavailable'],
     [new Uint8Array([255, 0, 1]), 'application/protobuf', 'not_inspected'],
     ['SECRET_MULTIPART', 'multipart/form-data; boundary=SECRET_BOUNDARY', 'not_inspected'],
-    ['x'.repeat(2097153), 'application/json', 'over_limit_or_unknown']
+    ['x'.repeat(8388609), 'application/json', 'over_limit_or_unknown']
   ]) {
     const { result, logs } = probe(body, type);
     assert.deepEqual(result, {});
@@ -426,7 +476,7 @@ test('module regexes match only intended hosts/paths; attributes and local scrip
           assert(regex.test(url)); assert(regex.test(url + '?x=1'));
           for (const wrong of [url + '/extra', url + '#x', url + 'Fake', url.replace('https:', 'http:')]) assert(!regex.test(wrong));
         }
-        assert(line.includes('max-size=2097152'));
+        assert(line.includes('max-size=8388608'));
       }
       if (name === 'locket_rc' || name === 'mkc_ptb_rc_fetch') {
         assert(regex.test(rcUrl)); assert(regex.test(rcUrl + '?x=1'));

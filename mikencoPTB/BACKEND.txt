@@ -5,8 +5,10 @@ Trạng thái build 12
 Người dùng xác nhận item Noel 4 ảnh và thumbnail đã hiện trong Locket (build 11).
 Đợt này chuẩn bị code và push Git trước; người dùng cấu hình Render ở bước sau.
 Backend có API nhận từng ảnh, ảnh xác nhận 1/4–3/4 và PNG ghép sau ảnh thứ tư.
-Chưa triển khai Render, chưa có URL thật và chưa xác minh schema ảnh của Locket.
-Main module mkc.sgmodule giữ build 11 để bảo toàn giao diện đã xác nhận.
+Backend đã triển khai tại https://mkc-photobooth.onrender.com; health check được
+kiểm tra trực tiếp trả 200/ok. Schema ảnh Locket và cấu hình M2 vẫn chưa xác minh.
+Main module mkc.sgmodule build 13 đã được người dùng xác nhận chọn/chụp được;
+app sau đó báo thử lại sau ít phút. M1 build 14 dùng thu metadata lỗi này.
 
 Chạy và triển khai
 
@@ -110,8 +112,9 @@ khác. M2 lưu session_id riêng; mở/đóng preview không xóa phiên. Retry 
 trả lại cùng ảnh ghép; ảnh mới sau phiên complete tự tạo phiên khác.
 
 Việc còn cần sau khi Render chạy:
-1. URL HTTPS thật của backend.
-2. Log runtime [MKC-PTB-M1] request/response sau khi chụp Noel, hoặc cấu trúc capture
+1. URL backend đã biết: https://mkc-photobooth.onrender.com. Không ghép /healthz
+   vào backend_origin. Token Render cần được cài riêng, không đưa vào Git/chat.
+2. Log runtime [MKC-PTB-M1] build 14 request/response sau khi chụp Noel, hoặc cấu trúc capture
    đã loại token/ảnh thật. Nội dung file .module không phải log runtime.
 3. Nếu native request chỉ chứa URL ảnh, cần xác minh nguồn và quyền tải ảnh trước
    khi viết adapter URL. Bản hiện tại chỉ nhận base64/data URL, không tải URL tùy ý.
@@ -127,7 +130,8 @@ Kiểm thử
 
   node --test mikencoPTB/tests/*.test.cjs fix/image-backend/tests/*.test.mjs
 
-Kết quả local: PASS 48/48, cú pháp PASS 17/17 file. Test chỉ dùng ảnh màu tổng hợp,
+Kết quả đợt backend build 12: PASS 48/48, cú pháp PASS 17/17 file. M1 build 14
+được kiểm tra riêng PASS 33/33, cú pháp PASS 3/3 file. Test chỉ dùng ảnh màu tổng hợp,
 credential giả và HTTP loopback. Có test thật cho
 engine ghép, pixel từng ô, API HTTP, retry/concurrency/expiry/render failure,
 Render environment và bridge → backend. Chưa chạy native schema thực tế/Render.

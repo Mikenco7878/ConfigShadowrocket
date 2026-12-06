@@ -1,5 +1,37 @@
 Photobooth MKC — M0 + M1
 
+## Thu metadata lỗi xử lý ảnh — M1 build 14 (06/12/2026, UTC+7)
+
+Người dùng xác nhận đã chọn và chụp được sau bản UI build 13; app bắt đầu hiển thị
+xử lý rồi báo "hãy thử lại sau ít phút". Chưa có log request/response để xác định
+dịch vụ nào trả lỗi. Xem evidence/20261206-capture-generation-error.json.
+Kiểm tra read-only tại https://mkc-photobooth.onrender.com: /healthz trả 200/ok;
+GET /v1/photobooth/sessions không token trả 401/UNAUTHORIZED, đúng guard đã viết.
+Chưa gửi ảnh thật hoặc dùng token production trong kiểm tra này.
+
+M1 build 14 bổ sung thông tin chẩn đoán, không thay request/response:
+- Body tối đa 8 MiB, đủ quan sát ảnh 5 MiB được bọc base64/JSON; vẫn có giới hạn.
+- Field transport chỉ là nhãn gợi ý data URL/HTTPS URL/base64 theo prefix; không
+  giải mã ảnh hoặc xác nhận bytes hợp lệ. Object ảnh được duyệt theo whitelist
+  tên field, độ sâu và số lượng hiện có; token/auth/header/prompt vẫn opaque.
+- mkc_template_in_allowed_fields chỉ báo ID Noel có xuất hiện trong field được
+  phép hay không, không log ID hoặc giá trị thực tế.
+- persisted_bridge_config chỉ báo unavailable/missing/invalid/disabled/enabled
+  của key local. Không ghi storage, không log token/origin/profile, không xác nhận
+  M2 đã được cài/bật; cấu hình chỉ ở argument M2 có thể không hiện ở key này.
+- Response chỉ log HTTP status và error_status thuộc danh sách cố định; không
+  log error.message, details value, ảnh, URL hoặc credentials.
+
+Cập nhật riêng module M1 và tải lại script, giữ main MKC build 13 đã chọn được:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_image_debug.module?v=20261206_m0_m1_14
+Chọn Noel 4 ảnh, chụp một lần, rồi lấy các dòng runtime [MKC-PTB-M1] request và
+response. Nếu có [MKC-PTB-BRIDGE] thì kèm các nhãn đó. Tắt M1 sau khi thu xong.
+Giữ HTTPS Decryption/MITM cho đúng hai hostname đã khai báo; không thêm host mới.
+M1 không nối backend; bước còn thiếu là profile native và cấu hình private M2.
+Kiểm thử local: PASS 33/33, cú pháp PASS 3/3 file. Đã kiểm tra cả nested image
+carrier, JSON ảnh lớn hơn 2 MiB, error label không hợp lệ, config chứa token giả,
+không ghi storage, body binary/rỗng/hỏng, giới hạn schema và HAR sanitizer.
+
 ## Kiểm tra chọn filter — build 13 (06/12/2026, UTC+7)
 
 Người dùng báo bấm Noel không có phản hồi và vẫn nằm trong bảng Filter. Đối chứng

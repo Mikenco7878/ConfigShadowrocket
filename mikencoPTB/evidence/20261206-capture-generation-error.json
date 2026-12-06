@@ -1,0 +1,27 @@
+{
+  "source": "user-reported-ui-capture-and-read-only-backend-check",
+  "date": "2026-12-06",
+  "timezone": "Asia/Bangkok",
+  "recommended_ui_build": "20261206_m0_m1_13",
+  "runtime_build_verified": false,
+  "ui": {
+    "filter_selection_working": true,
+    "capture_started": true,
+    "generation_failed": true,
+    "reported_message": "hãy thử lại sau ít phút"
+  },
+  "backend": {
+    "origin": "https://mkc-photobooth.onrender.com",
+    "health_get_status": 200,
+    "health_status": "ok",
+    "unauthenticated_sessions_get_status": 401,
+    "real_image_request_sent_by_agent": false
+  },
+  "native_request_response_logs_available": false,
+  "failure_origin_verified": false,
+  "native_image_profile_verified": false,
+  "next_probe_build": "20261206_m0_m1_14",
+  "local_probe_tests_passed": 33,
+  "local_syntax_files_passed": 3,
+  "probe_device_verified": false
+}
