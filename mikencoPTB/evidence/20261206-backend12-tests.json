@@ -1,0 +1,23 @@
+{
+  "source": "local-automated-tests-and-synthetic-image-review",
+  "date": "2026-12-06",
+  "timezone": "Asia/Bangkok",
+  "build": "20261206_m0_m1_12",
+  "node_version": "24.18.0",
+  "sharp_version": "0.35.5",
+  "tests": { "passed": 48, "failed": 0, "syntax_files_passed": 17 },
+  "verified_locally": [
+    "Four separate uploads compose the correct Noel slots",
+    "Pixels outside the photo holes preserve the original frame",
+    "Intermediate previews display the received count and X instruction",
+    "Retries, concurrency, TTL and processing failures preserve correct progress",
+    "Bridge uses only owner credentials and the selected template",
+    "Synthetic response profile integrates with the actual local HTTP backend",
+    "Render PORT, public origin and generated base64 secret compatibility"
+  ],
+  "real_user_images_used": false,
+  "real_credentials_used_in_tests": false,
+  "backend_deployed": false,
+  "native_image_profile_verified": false,
+  "native_capture_and_preview_verified": false
+}

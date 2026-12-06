@@ -1,0 +1,55 @@
+GHÉP 4 ẢNH VÀO KHUNG NOEL
+
+Đã bổ sung API nhận từng ảnh theo phiên và cấu hình Render. Xem
+../../mikencoPTB/BACKEND.txt. Luồng bốn ảnh một request dưới đây vẫn giữ nguyên.
+
+Chỉ giữ luồng: client gửi 4 ảnh -> POST /v1/process-image -> crop giữa từng ô
+-> ghép vào khung christmas-4 -> trả PNG 1254×1254 -> client lưu file.
+Thứ tự ảnh: trái trên, phải trên, trái dưới, phải dưới.
+
+1. Dữ liệu và cấu hình
+
+- inputs/a.jpg, b.jpg, c.jpg, d.jpg: 4 ảnh đầu vào.
+- assets/frames/christmas-4.png và .template.json: khung và vùng đặt ảnh.
+- .env.photobooth: cấu hình đang dùng, gồm IMAGE_HOST, IMAGE_PORT,
+  IMAGE_API_TOKEN và IMAGE_API_ORIGIN. Client và server dùng cùng token.
+- artifacts/: ảnh ghép của bạn. Không đưa ảnh hoặc token lên Git.
+
+2. Chạy server
+
+Tại D:\CodeGit\module-ad-config, mở PowerShell thứ nhất:
+  npm.cmd --prefix .\fix\image-backend run start:photobooth
+
+Giữ cửa sổ mở. Server mặc định nghe tại http://127.0.0.1:8788.
+Nếu server cũ đang chạy, nhấn Ctrl+C rồi chạy lại để dùng code đã thu gọn.
+
+3. Gửi ảnh
+
+Trong PowerShell thứ hai, cùng thư mục gốc project, copy nguyên một dòng:
+  npm.cmd --prefix .\fix\image-backend run client:photobooth -- --mode photobooth --template christmas-4 --image inputs/a.jpg --image inputs/b.jpg --image inputs/c.jpg --image inputs/d.jpg --out artifacts/noel-02.png
+
+Mở kết quả:
+  Invoke-Item .\fix\image-backend\artifacts\noel-02.png
+
+Output phải là tên .png chưa tồn tại; lần sau đổi noel-02.png thành noel-03.png.
+Đường dẫn tương đối tính từ fix/image-backend; cũng có thể dùng đường dẫn tuyệt đối.
+CLI mặc định mode=photobooth và template=christmas-4 nên có thể bỏ hai tham số đó.
+Ảnh PNG/JPEG/WebP được hỗ trợ; chuyển HEIC sang JPEG trước khi gửi.
+
+4. API đang dùng
+
+  POST /v1/process-image
+  Authorization: Bearer <token của bạn>
+  Content-Type: application/json
+  {"mode":"photobooth","template":"christmas-4","images":["...","...","...","..."]}
+
+Thay ... bằng base64 hoặc data URL của đúng 4 ảnh. Không nhận URL ảnh.
+Thành công: HTTP 200, Content-Type: image/png, body là bytes PNG.
+Lỗi: JSON {"error":{"code":"...","message":"..."}} với status tương ứng.
+GET /healthz dùng kiểm tra server đang chạy.
+
+Mỗi ảnh tối đa 5 MiB/24 megapixel; toàn JSON request tối đa 10 MiB.
+Base64 tăng kích thước khoảng 1/3; nên giữ mỗi ảnh khoảng 1 MiB.
+Một request được xử lý mỗi lần; upload timeout 15 giây, xử lý 45 giây.
+Server không lưu ảnh hoặc log token/body. Client ghi kết quả vào đường dẫn --out.
+Không cần MITM/Shadowrocket. Dừng server bằng Ctrl+C.

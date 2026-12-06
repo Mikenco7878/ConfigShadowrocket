@@ -1,0 +1,17 @@
+{
+  "id": "christmas-4",
+  "name": "Merry Christmas — 4 photos",
+  "image": "christmas-4.png",
+  "canvas": { "width": 1254, "height": 1254 },
+  "photo_count": 4,
+  "order": "top-left, top-right, bottom-left, bottom-right",
+  "fit": "cover",
+  "mask": {
+    "method": "seeded-dark-regions-with-thin-line-protection",
+    "max_channel": 32,
+    "opening_radius": 3,
+    "seeds": [[360, 420], [880, 420], [360, 900], [880, 900]]
+  },
+  "source": "User-selected frame, copied unchanged from mikencoPTB/assets/mkc_ptb_noel_4.thumbnail.png",
+  "scope": "Private photobooth API template; not a verified Locket catalog entry"
+}

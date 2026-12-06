@@ -2,3 +2,5 @@
 *.har
 captures/
 *.private.json
+*.private.module
+artifacts/

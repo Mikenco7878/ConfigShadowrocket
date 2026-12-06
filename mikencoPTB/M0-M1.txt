@@ -1,5 +1,15 @@
 Photobooth MKC — M0 + M1
 
+## Backend M2 — build 12 (06/12/2026, UTC+7)
+
+Người dùng xác nhận Noel 4 ảnh đã hiện thành công. Ghi nhận ở
+evidence/20261206-build11.json; đây là xác nhận UI, chưa phải backend trên iPhone.
+Đã bổ sung API phiên chụp trong fix/image-backend và cầu nối M2 opt-in riêng.
+Giữ nguyên main module/cấu hình UI build 11 đã được xác nhận.
+render.yaml chuẩn bị deploy bằng Render sau khi push. Chưa có URL backend thật,
+chưa có log runtime ảnh native; M2 không tự đoán schema và không chuyển ảnh khi
+thiếu profile private. Hướng dẫn API, Render, giới hạn và rollback: BACKEND.txt.
+
 ## Bản kiểm thử item Noel 4 ảnh — build 11 (06/12/2026, UTC+7)
 
 Người dùng xác nhận nhóm Photobooth MKC 📸 đã hiện sau bản kiểm tra build 10.

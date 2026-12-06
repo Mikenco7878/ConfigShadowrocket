@@ -6,10 +6,12 @@ const base = path.resolve(__dirname, '..');
 const files = new Map([
   ['modules/mkc.sgmodule', 'text/plain; charset=utf-8'],
   ['modules/ptb_image_debug.module', 'text/plain; charset=utf-8'],
+  ['modules/ptb_backend.module', 'text/plain; charset=utf-8'],
   ['scripts/forceLocketGold.js', 'application/javascript; charset=utf-8'],
   ['scripts/revenuecat.js', 'application/javascript; charset=utf-8'],
   ['scripts/deleteHeader.js', 'application/javascript; charset=utf-8'],
   ['scripts/ptb_image_metadata.js', 'application/javascript; charset=utf-8'],
+  ['scripts/ptb_image_bridge.js', 'application/javascript; charset=utf-8'],
   ['scripts/ptb_rc_fetch_metadata.js', 'application/javascript; charset=utf-8'],
   ['assets/mkc_ptb_noel_4.template.json', 'application/json; charset=utf-8'],
   ['assets/mkc_ptb_noel_4.thumbnail.png', 'image/png']

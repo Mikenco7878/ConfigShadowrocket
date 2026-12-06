@@ -1,0 +1,137 @@
+// M2: opt-in bridge to the owner's backend. Native field paths/response shape
+// must come from a device capture; no native schema is assumed by default.
+(function () {
+  var CONFIG_KEY = "MKC_PTB_BACKEND_CONFIG_V1";
+  var SESSION_KEY = "MKC_PTB_ACTIVE_SESSION_V1";
+  var TEMPLATE_ID = "mkc_ptb_noel_4";
+  var finished = false, config, request, selected = false, watchdog;
+
+  function finish(value) {
+    if (finished) return;
+    finished = true;
+    if (watchdog !== undefined && typeof clearTimeout === "function") clearTimeout(watchdog);
+    $done(value);
+  }
+  function label(state, received) {
+    try { console.log("[MKC-PTB-BRIDGE] " + JSON.stringify({ build: "20261206_m0_m1_12", state: state,
+      received: typeof received === "number" ? received : null })); } catch (ignored) {}
+  }
+  function fail(state) {
+    label(state);
+    // Once a selected capture reached our backend, do not fall through to the
+    // native generator and submit the same photo to another service.
+    finish(selected ? { response: { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      body: "Photobooth is unavailable. Retry this photo." } } : {});
+  }
+  function pathValid(path) {
+    return Array.isArray(path) && path.length > 0 && path.length <= 6 && path.every(function (key) {
+      return typeof key === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) &&
+        ["__proto__", "prototype", "constructor"].indexOf(key) === -1;
+    });
+  }
+  function at(object, path) {
+    for (var i = 0; i < path.length; i++) {
+      if (!object || typeof object !== "object" || !Object.prototype.hasOwnProperty.call(object, path[i])) return undefined;
+      object = object[path[i]];
+    }
+    return object;
+  }
+  function post(path, payload, callback) {
+    try {
+      $httpClient.post({ url: config.backend_origin + path, timeout: /\/photos$/.test(path) ? 35 : 10,
+        headers: { "Authorization": "Bearer " + config.backend_token, "Content-Type": "application/json" },
+        body: JSON.stringify(payload) }, function (error, response, data) {
+        if (finished) return;
+        try {
+          if (error || !response || typeof data !== "string" || data.length > 16384) return fail("backend_error");
+          var status = Number(response.status || response.statusCode);
+          var body = JSON.parse(data);
+          callback(status, body);
+        } catch (ignored) { fail("backend_error"); }
+      });
+    } catch (ignored) { fail("backend_error"); }
+  }
+  function remember(state) {
+    if ($persistentStore.write(JSON.stringify(state), SESSION_KEY) === false) throw new Error("Session persistence failed");
+  }
+
+  try {
+    request = typeof $request === "object" && $request ? $request : {};
+    if (request.method !== "POST" ||
+        !/^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$/.test(request.url || "")) return finish({});
+    if (typeof $persistentStore === "undefined" || typeof $httpClient === "undefined") return fail("configuration_missing");
+    var rawConfig = typeof $argument === "string" && $argument.charAt(0) === "%"
+      ? decodeURIComponent($argument) : $persistentStore.read(CONFIG_KEY);
+    if (typeof rawConfig !== "string" || rawConfig.length > 16384) return fail("configuration_missing");
+    config = JSON.parse(rawConfig);
+    var httpsOrigin = /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?$/;
+    var localOrigin = /^http:\/\/(?:localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?::[0-9]{1,5})?$/;
+    if (!config || config.enabled !== true || typeof config.backend_origin !== "string" ||
+        !(httpsOrigin.test(config.backend_origin) || localOrigin.test(config.backend_origin)) ||
+        !/^[A-Za-z0-9_+/=-]{32,128}$/.test(config.backend_token || "") ||
+        !pathValid(config.filter_path) || !pathValid(config.image_path) ||
+        (config.capture_id_path !== undefined && !pathValid(config.capture_id_path)) ||
+        !config.response_template || typeof config.response_template !== "object" || Array.isArray(config.response_template) ||
+        JSON.stringify(config.response_template).indexOf('"$MKC_PREVIEW_URL"') === -1) return fail("configuration_missing");
+    var headers = request.headers || {};
+    var isLocket = Object.keys(headers).some(function (key) {
+      return key.toLowerCase() === "user-agent" && typeof headers[key] === "string" && headers[key].indexOf("Locket") !== -1;
+    });
+    var isJson = Object.keys(headers).some(function (key) {
+      return key.toLowerCase() === "content-type" && /^application\/json(?:\s*;|$)/i.test(headers[key]);
+    });
+    if (!isLocket || !isJson || typeof request.body !== "string" || request.body.length > 8 * 1024 * 1024) return finish({});
+    var nativeBody = JSON.parse(request.body);
+    if (at(nativeBody, config.filter_path) !== TEMPLATE_ID) return finish({});
+    selected = true;
+    if (typeof setTimeout === "function") watchdog = setTimeout(function () { fail("backend_timeout"); }, 55000);
+    var image = at(nativeBody, config.image_path);
+    if (typeof image !== "string" || image.length > 7 * 1024 * 1024 ||
+        !/^(?:data:image\/(?:png|jpeg|webp);base64,)?[A-Za-z0-9+/]+={0,2}$/.test(image)) return fail("unsupported_image_transport");
+    var payload = { image: image };
+    if (config.capture_id_path) {
+      var captureId = at(nativeBody, config.capture_id_path);
+      if (typeof captureId !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(captureId)) return fail("unsupported_capture_id");
+      payload.capture_id = captureId;
+    }
+    var state;
+    try { state = JSON.parse($persistentStore.read(SESSION_KEY) || "null"); } catch (ignored) {}
+    var recovered = false;
+    function createSession() {
+      post("/v1/photobooth/sessions", { template_id: TEMPLATE_ID }, function (status, body) {
+        if (status !== 201 || !body || !/^[0-9a-f-]{36}$/.test(body.session_id || "") ||
+            body.template_id !== TEMPLATE_ID || !isFinite(Date.parse(body.expires_at))) return fail("backend_error");
+        state = { origin: config.backend_origin, template_id: TEMPLATE_ID, session_id: body.session_id, expires_at: body.expires_at };
+        remember(state);
+        capture();
+      });
+    }
+    function capture() {
+      post("/v1/photobooth/sessions/" + state.session_id + "/photos", payload, function (status, body) {
+        if (!recovered && ((status === 409 && body && body.error && body.error.code === "SESSION_COMPLETE") ||
+            (status === 404 && body && body.error && body.error.code === "SESSION_NOT_FOUND"))) {
+          recovered = true;
+          return createSession();
+        }
+        var prefix = config.backend_origin + "/v1/photobooth/images/";
+        if (status !== 200 || !body || body.session_id !== state.session_id || body.template_id !== TEMPLATE_ID ||
+            !Number.isInteger(body.received) || body.received < 1 || body.received > 4 || body.total !== 4 ||
+            body.status !== (body.received === 4 ? "complete" : "collecting") ||
+            typeof body.preview_url !== "string" || body.preview_url.indexOf(prefix) !== 0 ||
+            !/^[A-Za-z0-9_-]{43}\.png$/.test(body.preview_url.slice(prefix.length))) return fail("backend_error");
+        // The exact native envelope comes from a verified device response profile.
+        var nativeResponse = JSON.stringify(config.response_template, function (key, value) {
+          if (value === "$MKC_PREVIEW_URL") return body.preview_url;
+          if (value === "$MKC_RECEIVED") return body.received;
+          if (value === "$MKC_TOTAL") return body.total;
+          return value;
+        });
+        label("captured", body.received);
+        finish({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: nativeResponse } });
+      });
+    }
+    if (!state || state.origin !== config.backend_origin || state.template_id !== TEMPLATE_ID ||
+        !/^[0-9a-f-]{36}$/.test(state.session_id || "") || !(Date.parse(state.expires_at) > Date.now())) createSession();
+    else capture();
+  } catch (ignored) { fail("configuration_or_input_error"); }
+})();

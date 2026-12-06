@@ -1,0 +1,165 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const source = fs.readFileSync(path.join(__dirname, '../scripts/ptb_image_bridge.js'), 'utf8');
+const configKey = 'MKC_PTB_BACKEND_CONFIG_V1', sessionKey = 'MKC_PTB_ACTIVE_SESSION_V1';
+const id = 'mkc_ptb_noel_4';
+const sessionId = '12345678-abcd-4000-8000-123456789abc';
+const origin = 'https://backend.example.test';
+const ticket = 'a'.repeat(43);
+// Synthetic test profile only. This does not establish Locket's native schema.
+const profile = {
+  enabled: true, backend_origin: origin, backend_token: 'synthetic_backend_key_'.repeat(2),
+  filter_path: ['data', 'filterId'], image_path: ['data', 'image'],
+  response_template: { result: { imageUrl: '$MKC_PREVIEW_URL', count: '$MKC_RECEIVED' } }
+};
+const request = (image = 'c3ludGhldGlj', filterId = id) => ({
+  url: 'https://api.locketcamera.com/generateFilteredImage', method: 'POST',
+  headers: { 'User-Agent': 'Locket/TEST', 'Content-Type': 'application/json', Authorization: 'PRIVATE_LOCKET_TOKEN', Cookie: 'PRIVATE_COOKIE' },
+  body: JSON.stringify({ data: { filterId, image, unknown: 'PRIVATE_EXTRA' } })
+});
+function receipt(received = 1, sid = sessionId) {
+  return { session_id: sid, template_id: id, received, total: 4,
+    status: received === 4 ? 'complete' : 'collecting', preview_url: origin + '/v1/photobooth/images/' + ticket + '.png' };
+}
+
+function execute({ input = request(), config = profile, values = new Map(), post, extra = {}, argument } = {}) {
+  if (config !== undefined) values.set(configKey, typeof config === 'string' ? config : JSON.stringify(config));
+  const calls = [], results = [], logs = [];
+  let resolve;
+  const done = new Promise(value => { resolve = value; });
+  const context = {
+    $request: input, $argument: argument,
+    $persistentStore: { read: key => values.get(key), write: (value, key) => { values.set(key, value); return true; } },
+    $httpClient: { post: (options, callback) => { calls.push(options); if (post) post(options, callback, calls.length); } },
+    $done: value => { results.push(JSON.parse(JSON.stringify(value))); resolve(); },
+    console: { log: value => logs.push(value) }, ...extra
+  };
+  vm.runInNewContext(source, context, { timeout: 1000 });
+  return { calls, results, logs, done, values };
+}
+
+test('unconfigured bridge and other filters pass through without network or persistence', async () => {
+  for (const options of [{ config: null }, { config: '{PRIVATE_BAD_CONFIG' }, { input: request(undefined, 'okay_wig') },
+    { input: { ...request(), body: '{PRIVATE_BAD_JSON' } },
+    { input: { ...request(), body: new Uint8Array([255, 0]) } },
+    { input: { ...request(), url: 'https://api.locketcamera.com/getUser' } },
+    { input: { ...request(), headers: { 'Content-Type': 'application/json', 'User-Agent': 'Other/TEST' } } }]) {
+    const result = execute(options);
+    await result.done;
+    assert.deepEqual(result.results, [{}]);
+    assert.equal(result.calls.length, 0);
+    assert(!result.values.has(sessionKey));
+    assert(!result.logs.join('').includes('PRIVATE'));
+  }
+});
+
+test('bridge only sends photo data and its own credential, then maps the configured envelope', async () => {
+  const result = execute({ post: (options, callback, index) => {
+    callback(null, { status: index === 1 ? 201 : 200 }, JSON.stringify(index === 1 ? {
+      session_id: sessionId, template_id: id, expires_at: new Date(Date.now() + 600000).toISOString()
+    } : receipt()));
+  } });
+  await result.done;
+  assert.equal(result.results.length, 1);
+  assert.equal(result.calls.length, 2);
+  assert.deepEqual(JSON.parse(result.calls[0].body), { template_id: id });
+  assert.deepEqual(JSON.parse(result.calls[1].body), { image: 'c3ludGhldGlj' });
+  for (const call of result.calls) {
+    assert.deepEqual(Object.keys(call.headers).sort(), ['Authorization', 'Content-Type']);
+    assert.equal(call.headers.Authorization, 'Bearer ' + profile.backend_token);
+    assert(!JSON.stringify(call).includes('PRIVATE_'));
+  }
+  assert.equal(JSON.parse(result.results[0].response.body).result.imageUrl, receipt().preview_url);
+  assert.equal(JSON.parse(result.values.get(sessionKey)).session_id, sessionId);
+  for (const secret of ['PRIVATE_', profile.backend_token, sessionId, receipt().preview_url, 'c3ludGhldGlj']) assert(!result.logs.join('').includes(secret));
+});
+
+test('closing native preview preserves the active session across script runs', async () => {
+  const values = new Map([[sessionKey, JSON.stringify({ origin, template_id: id, session_id: sessionId,
+    expires_at: new Date(Date.now() + 600000).toISOString() })]]);
+  const result = execute({ values, post: (options, callback) => callback(null, { status: 200 }, JSON.stringify(receipt(2))) });
+  await result.done;
+  assert.equal(result.calls.length, 1);
+  assert(result.calls[0].url.endsWith('/' + sessionId + '/photos'));
+  assert.equal(JSON.parse(result.results[0].response.body).result.count, 2);
+});
+
+test('unsupported transport and selected backend failures never fall through to native generation', async () => {
+  const unsupported = execute({ input: request('https://private.invalid/photo.jpg?token=PRIVATE') });
+  await unsupported.done;
+  assert.equal(unsupported.results[0].response.status, 503);
+  assert.equal(unsupported.calls.length, 0);
+  const failed = execute({ post: (options, callback) => callback(new Error('PRIVATE_HTTP_FAILURE')) });
+  await failed.done;
+  assert.equal(failed.results[0].response.status, 503);
+  assert(!failed.logs.join('').includes('PRIVATE'));
+});
+
+test('watchdog and late callbacks still call done exactly once', async () => {
+  let timeout, callback;
+  const result = execute({ post: (options, cb) => { callback = cb; }, extra: {
+    setTimeout: fn => { timeout = fn; return 1; }, clearTimeout: () => {}
+  } });
+  timeout();
+  await result.done;
+  callback(null, { status: 201 }, JSON.stringify({ session_id: sessionId, template_id: id, expires_at: new Date(Date.now() + 60000).toISOString() }));
+  assert.equal(result.results.length, 1);
+  assert.equal(result.results[0].response.status, 503);
+  assert.equal(result.calls.length, 1);
+});
+
+test('a private encoded argument is accepted but invalid response URLs and unsafe profiles are rejected', async () => {
+  const result = execute({ config: null, argument: encodeURIComponent(JSON.stringify(profile)),
+    post: (options, callback, index) => callback(null, { status: index === 1 ? 201 : 200 }, JSON.stringify(index === 1 ? {
+      session_id: sessionId, template_id: id, expires_at: new Date(Date.now() + 600000).toISOString()
+    } : { ...receipt(), preview_url: 'https://third-party.invalid/PRIVATE.png' })) });
+  await result.done;
+  assert.equal(result.results[0].response.status, 503);
+  for (const config of [{ ...profile, filter_path: ['__proto__', 'x'] }, { ...profile, backend_origin: 'http://public.invalid' },
+    { ...profile, response_template: {} }, { ...profile, backend_origin: origin + '/path' }]) {
+    const invalid = execute({ config }); await invalid.done;
+    assert.deepEqual(invalid.results, [{}]); assert.equal(invalid.calls.length, 0);
+  }
+});
+
+test('bridge and real backend complete four captures, replay the fourth and start another frame', async t => {
+  const { createImageServer } = await import('../../fix/image-backend/server.mjs');
+  const sharp = require('../../fix/image-backend/node_modules/sharp');
+  const server = createImageServer({ token: profile.backend_token, publicOrigin: origin });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeIdleConnections(); }));
+  const local = 'http://127.0.0.1:' + server.address().port;
+  const values = new Map(), allCalls = [];
+  const images = await Promise.all(['red', 'green', 'blue', 'yellow', 'purple'].map(background =>
+    sharp({ create: { width: 32, height: 32, channels: 3, background } }).png().toBuffer()));
+  const post = (options, callback) => {
+    allCalls.push(options.url);
+    fetch(local + new URL(options.url).pathname, { method: 'POST', headers: options.headers, body: options.body })
+      .then(async response => callback(null, { status: response.status }, await response.text()))
+      .catch(error => callback(error));
+  };
+  let fourth;
+  for (let index = 0; index < 4; index++) {
+    const result = execute({ values, input: request(images[index].toString('base64')), post });
+    await result.done;
+    assert.equal(result.results.length, 1);
+    assert.equal(result.results[0].response.status, 200);
+    const envelope = JSON.parse(result.results[0].response.body);
+    assert.equal(envelope.result.count, index + 1);
+    if (index === 3) fourth = envelope.result.imageUrl;
+  }
+  const replay = execute({ values, input: request(images[3].toString('base64')), post });
+  await replay.done;
+  assert.equal(JSON.parse(replay.results[0].response.body).result.imageUrl, fourth);
+  assert.equal(allCalls.filter(url => url.endsWith('/sessions')).length, 1);
+  const next = execute({ values, input: request(images[4].toString('base64')), post });
+  await next.done;
+  assert.equal(JSON.parse(next.results[0].response.body).result.count, 1);
+  assert.equal(allCalls.filter(url => url.endsWith('/sessions')).length, 2);
+  const preview = await fetch(local + new URL(fourth).pathname);
+  assert.equal(preview.headers.get('content-type'), 'image/png');
+  assert.equal((await sharp(Buffer.from(await preview.arrayBuffer())).metadata()).width, 1254);
+});

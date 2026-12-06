@@ -1,0 +1,14 @@
+{
+  "name": "locket-image-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "node --env-file-if-exists=.env.photobooth photobooth.mjs",
+    "start:photobooth": "node --env-file-if-exists=.env.photobooth photobooth.mjs",
+    "client:photobooth": "node --env-file=.env.photobooth client.mjs"
+  },
+  "dependencies": { "sharp": "0.35.5" }
+}

@@ -1,0 +1,247 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import sharp from 'sharp';
+import { createPhotoboothSessions, MKC_TEMPLATE_ID, validatePublicOrigin } from '../sessions.mjs';
+import { createImageServer } from '../server.mjs';
+import { loadPhotoboothOptions } from '../photobooth.mjs';
+import { loadChristmasTemplate } from '../photobooth-templates.mjs';
+
+const colors = ['#e63746', '#35b769', '#347ddd', '#efb52d'];
+const photos = await Promise.all(colors.map(background => sharp({ create: {
+  width: 80, height: 96, channels: 3, background
+} }).png().toBuffer()));
+const encoded = photos.map(photo => photo.toString('base64'));
+const origin = 'https://preview.example.test';
+const token = 'synthetic_test_key_'.repeat(3);
+
+function store(t, options = {}) {
+  const sessions = createPhotoboothSessions({ publicOrigin: origin, ...options });
+  t.after(() => sessions.close());
+  return sessions;
+}
+const create = sessions => sessions.create({ template_id: MKC_TEMPLATE_ID });
+const ticket = url => /\/([A-Za-z0-9_-]{43})\.png$/.exec(url)[1];
+
+test('four separate captures survive preview closes and fill the correct frame slots', async t => {
+  const sessions = store(t);
+  const initial = create(sessions);
+  assert.equal(initial.received, 0);
+  assert.equal(initial.preview_url, null);
+  let result;
+  for (let index = 0; index < 4; index++) {
+    result = await sessions.capture(initial.session_id, { image: encoded[index] });
+    assert.equal(result.received, index + 1);
+    assert.equal(result.next_slot, index < 3 ? index + 2 : null);
+    assert.equal(result.status, index < 3 ? 'collecting' : 'complete');
+    assert.equal(result.duplicate, false);
+    // Closing X performs no backend call. A status read still has the same progress.
+    assert.equal(sessions.get(initial.session_id).received, index + 1);
+    assert.equal((await sharp(sessions.image(ticket(result.preview_url))).metadata()).width, 1254);
+  }
+  const output = sessions.image(ticket(result.preview_url));
+  const { data, info } = await sharp(output).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  assert.equal(info.height, 1254);
+  for (const [index, [x, y]] of [[360, 420], [880, 420], [360, 900], [880, 900]].entries()) {
+    assert.deepEqual([...data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 3)],
+      colors[index].slice(1).match(/../g).map(part => parseInt(part, 16)));
+  }
+  const template = await loadChristmasTemplate();
+  for (let pixel = 0; pixel < template.mask.length; pixel++) {
+    if (!template.mask[pixel]) {
+      assert.equal(data.readUInt32LE(pixel * 4), template.data.readUInt32LE(pixel * 4), 'frame decoration must remain unchanged');
+    }
+  }
+  const replacement = create(sessions);
+  assert.notEqual(replacement.session_id, initial.session_id);
+  assert.equal(replacement.received, 0);
+});
+
+test('lost responses and duplicate uploads do not advance slots twice', async t => {
+  const sessions = store(t, { renderAcknowledgement: async () => photos[0] });
+  const initial = create(sessions);
+  const first = await sessions.capture(initial.session_id, { image: encoded[0] });
+  const replay = await sessions.capture(initial.session_id, { image: encoded[0] });
+  assert.equal(replay.received, 1);
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.preview_url, first.preview_url);
+  const intentionalRepeat = await sessions.capture(initial.session_id, { image: encoded[0], capture_id: 'new-shutter-0002' });
+  assert.equal(intentionalRepeat.received, 2);
+  await assert.rejects(sessions.capture(initial.session_id, { image: encoded[1], capture_id: 'new-shutter-0002' }),
+    error => error.status === 409 && error.code === 'IDEMPOTENCY_CONFLICT');
+  assert.equal(sessions.get(initial.session_id).received, 2);
+});
+
+test('invalid data, image URLs and unknown fields cannot consume a slot', async t => {
+  const sessions = store(t);
+  const initial = create(sessions);
+  for (const payload of [null, [], {}, { image: 'https://private.invalid/photo.jpg' },
+    { image: 'not-base64' }, { image: encoded[0], token: 'PRIVATE' },
+    { image: 'data:image/jpeg;base64,' + encoded[0] }, { image: encoded[0], capture_id: '../bad-id' }]) {
+    await assert.rejects(sessions.capture(initial.session_id, payload), error => error.status === 400);
+    assert.equal(sessions.get(initial.session_id).received, 0);
+  }
+  assert.throws(() => sessions.create({ template_id: 'unknown' }), error => error.status === 400);
+});
+
+test('a final render failure keeps the first three photos and permits a safe retry', async t => {
+  let fail = true;
+  const sessions = store(t, { renderAcknowledgement: async () => photos[0], render: async () => {
+    if (fail) throw new Error('synthetic renderer failure');
+    return photos[1];
+  } });
+  const initial = create(sessions);
+  for (let index = 0; index < 3; index++) await sessions.capture(initial.session_id, { image: encoded[index] });
+  await assert.rejects(sessions.capture(initial.session_id, { image: encoded[3] }));
+  assert.equal(sessions.get(initial.session_id).received, 3);
+  fail = false;
+  const final = await sessions.capture(initial.session_id, { image: encoded[3] });
+  assert.equal(final.received, 4);
+  const replay = await sessions.capture(initial.session_id, { image: encoded[3] });
+  assert.equal(replay.preview_url, final.preview_url);
+  assert.equal(replay.duplicate, true);
+  await assert.rejects(sessions.capture(initial.session_id, { image: encoded[0], capture_id: 'fifth-photo' }),
+    error => error.code === 'SESSION_COMPLETE');
+});
+
+test('a PNG with valid metadata but corrupt compressed pixels is rejected before acknowledgement', async t => {
+  const corrupt = Buffer.from(photos[0]);
+  const idat = corrupt.indexOf(Buffer.from('IDAT'));
+  assert(idat > 0);
+  corrupt[idat + 6] ^= 255;
+  const sessions = store(t, { renderAcknowledgement: async () => photos[0] });
+  const initial = create(sessions);
+  await assert.rejects(sessions.capture(initial.session_id, { image: corrupt.toString('base64') }), error => error.status === 400);
+  assert.equal(sessions.get(initial.session_id).received, 0);
+});
+
+test('concurrent captures do not race for the same slot', async t => {
+  let release;
+  const sessions = store(t, { renderAcknowledgement: () => new Promise(resolve => { release = resolve; }) });
+  const initial = create(sessions);
+  const pending = sessions.capture(initial.session_id, { image: encoded[0] });
+  await assert.rejects(sessions.capture(initial.session_id, { image: encoded[1] }), error => error.code === 'SESSION_BUSY');
+  while (!release) await new Promise(resolve => setImmediate(resolve));
+  release(photos[0]);
+  assert.equal((await pending).received, 1);
+});
+
+test('TTL and explicit deletion remove both original photos and preview tickets', async t => {
+  let clock = 1_000;
+  const sessions = store(t, { now: () => clock, ttlMs: 1_000, renderAcknowledgement: async () => photos[0] });
+  const initial = create(sessions);
+  const first = await sessions.capture(initial.session_id, { image: encoded[0] });
+  assert(sessions.stats().stored_bytes > 0);
+  clock += 1_001;
+  assert.throws(() => sessions.get(initial.session_id), error => error.code === 'SESSION_NOT_FOUND');
+  assert.throws(() => sessions.image(ticket(first.preview_url)), error => error.code === 'IMAGE_NOT_FOUND');
+  assert.deepEqual(sessions.stats(), { sessions: 0, images: 0, stored_bytes: 0 });
+  const next = create(sessions);
+  const photo = await sessions.capture(next.session_id, { image: encoded[0] });
+  sessions.delete(next.session_id);
+  assert.throws(() => sessions.image(ticket(photo.preview_url)), error => error.status === 404);
+  assert.equal(sessions.stats().stored_bytes, 0);
+});
+
+test('aborted, expired or over-budget work does not commit progress', async t => {
+  const sessions = store(t, { maxSessions: 1, maxBytes: photos[0].length + 1,
+    renderAcknowledgement: async () => photos[0] });
+  const initial = create(sessions);
+  assert.throws(() => create(sessions), error => error.code === 'SESSION_CAPACITY');
+  await assert.rejects(sessions.capture(initial.session_id, { image: encoded[0] }), error => error.code === 'SESSION_MEMORY_LIMIT');
+  assert.equal(sessions.get(initial.session_id).received, 0);
+  assert.equal(sessions.stats().stored_bytes, 0);
+  const abort = new AbortController(); abort.abort();
+  await assert.rejects(sessions.capture(initial.session_id, { image: encoded[0] }, { signal: abort.signal }));
+  assert.equal(sessions.get(initial.session_id).received, 0);
+  let clock = 10;
+  const expiring = store(t, { now: () => clock, ttlMs: 100, renderAcknowledgement: async () => {
+    clock += 101; return photos[0];
+  } });
+  const pending = create(expiring);
+  await assert.rejects(expiring.capture(pending.session_id, { image: encoded[0] }), error => error.code === 'SESSION_EXPIRED');
+  assert.equal(expiring.stats().stored_bytes, 0);
+});
+
+test('session origins reject credentials, public HTTP and request-controlled paths', () => {
+  for (const value of ['http://public.example.test', 'https://u:p@example.test', 'https://example.test/path',
+    'https://example.test/?token=PRIVATE', 'ftp://example.test', 'not-a-url']) assert.throws(() => validatePublicOrigin(value));
+  assert.equal(validatePublicOrigin('http://192.168.1.8:8788'), 'http://192.168.1.8:8788');
+  assert.equal(validatePublicOrigin(origin), origin);
+});
+
+async function httpServer(t, options = {}) {
+  const server = createImageServer({ token, publicOrigin: origin, ...options });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeIdleConnections(); }));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const request = async (pathname, body, method = body === undefined ? 'GET' : 'POST', authorized = true) => fetch(base + pathname, {
+    method, headers: { ...(authorized ? { authorization: 'Bearer ' + token } : {}),
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  return { base, request };
+}
+
+test('HTTP session API requires auth, returns PNG previews and keeps the legacy four-photo API', async t => {
+  const { request } = await httpServer(t);
+  assert.equal((await request('/healthz')).status, 200);
+  const unauthorized = await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID }, 'POST', false);
+  assert.equal(unauthorized.status, 401);
+  const response = await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID });
+  assert.equal(response.status, 201);
+  const initial = await response.json();
+  let result;
+  for (let index = 0; index < 4; index++) {
+    const capture = await request('/v1/photobooth/sessions/' + initial.session_id + '/photos', { image: encoded[index] });
+    assert.equal(capture.status, 200);
+    result = await capture.json();
+    assert.equal(result.received, index + 1);
+  }
+  const png = await request(new URL(result.preview_url).pathname, undefined, 'GET', false);
+  assert.equal(png.status, 200);
+  assert.equal(png.headers.get('content-type'), 'image/png');
+  assert.equal(png.headers.get('cache-control'), 'no-store');
+  const sessionOutput = Buffer.from(await png.arrayBuffer());
+  const legacy = await request('/v1/process-image', { mode: 'photobooth', template: 'christmas-4', images: encoded });
+  assert.equal(legacy.status, 200);
+  assert.deepEqual(Buffer.from(await legacy.arrayBuffer()), sessionOutput);
+  const status = await request('/v1/photobooth/sessions/' + initial.session_id);
+  assert.equal((await status.json()).status, 'complete');
+  assert.equal((await request('/v1/photobooth/sessions/' + initial.session_id, undefined, 'DELETE')).status, 200);
+  assert.equal((await request(new URL(result.preview_url).pathname, undefined, 'GET', false)).status, 404);
+});
+
+test('HTTP input failures preserve state and do not leak images or credentials', async t => {
+  const { request, base } = await httpServer(t);
+  const initial = await (await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID })).json();
+  const pathname = '/v1/photobooth/sessions/' + initial.session_id + '/photos';
+  const failure = await request(pathname, { image: 'PRIVATE_NOT_IMAGE' });
+  assert.equal(failure.status, 400);
+  assert(!(await failure.text()).includes('PRIVATE'));
+  const broken = await fetch(base + pathname, { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: '{PRIVATE' });
+  assert.equal(broken.status, 400);
+  assert(!(await broken.text()).includes('PRIVATE'));
+  const status = await request('/v1/photobooth/sessions/' + initial.session_id);
+  assert.equal((await status.json()).received, 0);
+  assert.equal((await request('/v1/photobooth/sessions/../photos', {})).status, 404);
+  assert.equal((await request('/v1/process-image', undefined)).status, 405);
+  assert.equal((await request('/v1/photobooth/sessions/' + initial.session_id, {})).status, 405);
+  const { request: disabled } = await httpServer(t, { publicOrigin: undefined });
+  assert.equal((await disabled('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID })).status, 503);
+});
+
+test('Render options use PORT, external HTTPS origin and generated base64 secrets', async t => {
+  const standardBase64 = Buffer.alloc(32, 251).toString('base64');
+  const options = loadPhotoboothOptions({ RENDER: 'true', PORT: '10000', IMAGE_PORT: '8788',
+    IMAGE_API_TOKEN: standardBase64, RENDER_EXTERNAL_URL: 'https://mkc-test.onrender.com' });
+  assert.equal(options.host, '0.0.0.0');
+  assert.equal(options.port, 10000);
+  assert.equal(options.publicOrigin, 'https://mkc-test.onrender.com');
+  const { base } = await httpServer(t, { token: standardBase64 });
+  const response = await fetch(base + '/v1/photobooth/sessions', { method: 'POST',
+    headers: { authorization: 'Bearer ' + standardBase64, 'content-type': 'application/json' },
+    body: JSON.stringify({ template_id: MKC_TEMPLATE_ID }) });
+  assert.equal(response.status, 201);
+  assert.throws(() => loadPhotoboothOptions({ PORT: 'bad' }));
+  assert.equal(loadPhotoboothOptions({}).host, '127.0.0.1');
+});

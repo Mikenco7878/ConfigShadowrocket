@@ -1,0 +1,18 @@
+{
+  "source": "user-reported-ui-observation",
+  "date": "2026-12-06",
+  "timezone": "Asia/Bangkok",
+  "recommended_build": "20261206_m0_m1_11",
+  "runtime_build_verified": false,
+  "locket_version": null,
+  "ui": {
+    "photobooth_group_visible": true,
+    "custom_noel_item_visible": true
+  },
+  "scope": "The user confirms successful item display, then requests backend composition",
+  "next_step": "Push backend preparation first, configure Render afterwards",
+  "native_image_profile_verified": false,
+  "native_image_runtime_logs_available": false,
+  "backend_deployed": false,
+  "native_capture_and_preview_verified": false
+}

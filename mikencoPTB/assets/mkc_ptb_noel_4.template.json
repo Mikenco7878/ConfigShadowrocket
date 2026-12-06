@@ -3,25 +3,25 @@
   "template_id": "mkc_ptb_noel_4",
   "display_name": "Noel 4 ảnh",
   "group_name": "Photobooth MKC 📸",
-  "status": "catalog-candidate-and-thumbnail-device-verification-pending",
+  "status": "catalog-ui-user-confirmed-backend-awaiting-deployment-and-native-profile",
   "registration": {
     "build": "20261206_m0_m1_11",
-    "kind": "remote-catalog-candidate-with-native-fallback",
+    "kind": "remote-catalog-with-native-fallback",
     "ui_placeholder_filter_id": "okay_wig",
     "catalog_definition_emitted": true,
     "catalog_fields": ["remoteFilters", "remote_filters", "filters"],
     "definition_source": "../../remote/decoded/Locket_Unlocked.js",
-    "custom_filter_registered": false,
+    "custom_filter_registered": true,
     "group_field": "sheet_filters",
     "picker_field": "picker_filters",
     "backend_connected": false,
-    "device_verified": false
+    "device_verified": true
   },
   "device_observation": {
     "locket_version": null,
     "photobooth_group_visible": true,
-    "custom_item_visible": null,
-    "safe_evidence": "../evidence/20261206-build10.json"
+    "custom_item_visible": true,
+    "safe_evidence": "../evidence/20261206-build11.json"
   },
   "thumbnail": {
     "file": "mkc_ptb_noel_4.thumbnail.png",
@@ -49,8 +49,6 @@
   },
   "production_overlay": null,
   "unverified": [
-    "Locket catalog definition fields for display name and thumbnail",
-    "Whether the app resolves an arbitrary filter ID",
     "Whether one original photo or four separate captures are available",
     "Original image transport and authenticated session field locations",
     "Accepted response and image lifetime after closing preview",

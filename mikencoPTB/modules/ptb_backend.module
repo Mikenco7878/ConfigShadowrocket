@@ -1,0 +1,13 @@
+#!name=MKC PTB Backend Bridge (M2)
+#!desc=Build 12. Updated: 19:08:41 06/12/2026 (UTC+7). Opt-in owner backend bridge; requires private backend settings and a verified native response profile.
+# Build: 20261206_m0_m1_12
+# Updated: 19:08:41 06/12/2026 (UTC+7)
+
+# Keep mkc.sgmodule enabled for the catalog. Other filters pass through.
+# Without MKC_PTB_BACKEND_CONFIG_V1 this module does not route image requests.
+# Session creation has a 10s HTTP timeout; captures 35s; a 55s watchdog bounds the flow.
+[Script]
+mkc_ptb_backend = type=http-request,pattern=^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$,requires-body=true,max-size=8388608,timeout=60,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_bridge.js?v=20261206_m0_m1_12
+
+[MITM]
+hostname = %APPEND% api.locketcamera.com, us-central1-locket-4252a.cloudfunctions.net

@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: mkc-photobooth
+    runtime: node
+    plan: free
+    branch: feat/mikenco-ptb-mvp
+    rootDir: fix/image-backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: 24.18.0
+      - key: IMAGE_HOST
+        value: 0.0.0.0
+      - key: IMAGE_API_TOKEN
+        generateValue: true

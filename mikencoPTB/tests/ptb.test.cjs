@@ -95,9 +95,9 @@ test('Noel candidate includes its own name and thumbnail, with an unchanged nati
   const manifest = JSON.parse(read('assets/mkc_ptb_noel_4.template.json'));
   assert(mkc.filter_ids.includes(manifest.registration.ui_placeholder_filter_id));
   assert.equal(manifest.registration.catalog_definition_emitted, true);
-  assert.equal(manifest.registration.custom_filter_registered, false);
+  assert.equal(manifest.registration.custom_filter_registered, true);
   assert.equal(manifest.registration.backend_connected, false);
-  assert.equal(manifest.registration.device_verified, false);
+  assert.equal(manifest.registration.device_verified, true);
   for (const key of ['remoteFilters', 'remote_filters', 'filters']) {
     assert.equal(configured[key].length, 1);
     const frame = configured[key][0];
@@ -379,7 +379,7 @@ test('debug is opt-in and out-of-scope URLs are silent', () => {
 
 test('module regexes match only intended hosts/paths; attributes and local scripts are valid', () => {
   const names = new Set();
-  for (const file of ['modules/mkc.sgmodule', 'modules/ptb_image_debug.module']) {
+  for (const file of ['modules/mkc.sgmodule', 'modules/ptb_image_debug.module', 'modules/ptb_backend.module']) {
     const text = read(file);
     assert(text.startsWith('#!name='));
     assert(text.includes('\n#!desc='));
@@ -407,6 +407,17 @@ test('module regexes match only intended hosts/paths; attributes and local scrip
         assert(regex.test(rcUrl)); assert(regex.test(rcUrl + '?x=1'));
         assert(!regex.test(rcUrl.replace('locket-4252a', 'other-project')));
         assert(!regex.test(rcUrl + '/extra'));
+      }
+      if (name === 'mkc_ptb_backend') {
+        for (const host of ['api.locketcamera.com', 'us-central1-locket-4252a.cloudfunctions.net']) {
+          for (const endpoint of ['generateFilteredImage', 'applyFilter']) {
+            const url = `https://${host}/${endpoint}`;
+            assert(regex.test(url)); assert(regex.test(url + '?x=1'));
+            for (const wrong of [url + '/extra', url + '#x', url + 'Fake', url.replace('https:', 'http:')]) assert(!regex.test(wrong));
+          }
+        }
+        assert(line.includes('max-size=8388608'));
+        assert(line.includes('timeout=60'));
       }
     }
   }
