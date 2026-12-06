@@ -102,7 +102,10 @@ test('Noel candidate includes its own name and thumbnail, with an unchanged nati
   assert(mkc.filter_ids.includes(manifest.registration.ui_placeholder_filter_id));
   assert.equal(manifest.registration.catalog_definition_emitted, true);
   assert.equal(manifest.registration.custom_filter_registered, true);
-  assert.equal(manifest.registration.backend_connected, false);
+  assert.equal(manifest.registration.backend_connected, true);
+  assert.equal(manifest.backend_candidate.capture_device_verified, true);
+  assert.equal(manifest.backend_candidate.response_profile_device_verified, false);
+  assert.equal(manifest.device_observation.native_preview_visible, false);
   assert.equal(manifest.registration.device_verified, true);
   for (const key of ['remoteFilters', 'remote_filters', 'filters']) {
     assert.equal(configured[key].length, 1);
@@ -501,7 +504,7 @@ test('module regexes match only intended hosts/paths; attributes and local scrip
         assert(!regex.test(rcUrl.replace('locket-4252a', 'other-project')));
         assert(!regex.test(rcUrl + '/extra'));
       }
-      if (name === 'mkc_ptb_backend') {
+      if (name === 'mkc_ptb_backend' || name === 'mkc_ptb_native_response') {
         for (const host of ['api.locketcamera.com', 'us-central1-locket-4252a.cloudfunctions.net']) {
           for (const endpoint of ['generateFilteredImage', 'applyFilter']) {
             const url = `https://${host}/${endpoint}`;
@@ -509,15 +512,21 @@ test('module regexes match only intended hosts/paths; attributes and local scrip
             for (const wrong of [url + '/extra', url + '#x', url + 'Fake', url.replace('https:', 'http:')]) assert(!regex.test(wrong));
           }
         }
-        assert(line.includes('max-size=8388608'));
-        assert(line.includes('timeout=60'));
+        assert(line.includes(name === 'mkc_ptb_backend' ? 'max-size=8388608' : 'max-size=16384'));
+        assert(line.includes(name === 'mkc_ptb_backend' ? 'timeout=60' : 'timeout=10'));
+        if (name === 'mkc_ptb_native_response') {
+          assert(line.includes('type=http-response'));
+          assert(line.includes('argument=metadata'));
+          assert(scriptUrl.endsWith('ptb_image_metadata.js?v=20261206_m0_m1_15'));
+        }
       }
       if (name === 'mkc_ptb_setup') {
-        for (const url of ['http://mkc-ptb-setup.invalid', 'http://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid/save', 'http://mkc-ptb-setup.invalid/status', 'http://mkc-ptb-setup.invalid/status?code=SAVED']) assert(regex.test(url));
+        for (const url of ['http://mkc-ptb-setup.invalid', 'http://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid/save', 'http://mkc-ptb-setup.invalid/preview', 'http://mkc-ptb-setup.invalid/status', 'http://mkc-ptb-setup.invalid/status?code=SAVED']) assert(regex.test(url));
         for (const url of ['https://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid.evil/', 'http://mkc-ptb-setup.invalid/save?x=1', 'http://mkc-ptb-setup.invalid/status?token=SECRET', 'http://mkc-ptb-setup.invalid/status/extra']) assert(!regex.test(url));
         assert(line.includes('max-size=8192'));
-        assert(scriptUrl.endsWith('ptb_backend_setup.js?v=20261206_m0_m1_17'));
-        assert(text.includes('# Build: 20261206_m0_m1_17'));
+        assert(!regex.test('http://mkc-ptb-setup.invalid/preview?url=SECRET'));
+        assert(scriptUrl.endsWith('ptb_backend_setup.js?v=20261206_m0_m1_18'));
+        assert(text.includes('# Build: 20261206_m0_m1_18'));
         assert(text.includes('mkc-ptb-setup.invalid = 198.18.0.1'));
       }
     }

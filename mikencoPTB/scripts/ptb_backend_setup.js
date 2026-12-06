@@ -1,10 +1,10 @@
-// Local-only virtual HTTP page. Never forwards the form or credentials to a server.
+// Local setup form. Only /preview makes an authenticated read to the owner's backend.
 (function () {
   var ORIGIN = "http://mkc-ptb-setup.invalid";
   var BACKEND = "https://mkc-photobooth.onrender.com";
   var CONFIG_KEY = "MKC_PTB_BACKEND_CONFIG_V1";
   var NONCE_KEY = "MKC_PTB_SETUP_NONCE_V1";
-  var BUILD = "20261206_m0_m1_17";
+  var BUILD = "20261206_m0_m1_18";
   var setupOutcome = null;
   var ERRORS = {
     STORAGE_UNAVAILABLE: "Shadowrocket chưa cung cấp storage cho script.",
@@ -13,7 +13,7 @@
     NONCE_INVALID: "Phiên cấu hình đã hết hạn hoặc không khớp. Mở lại trang.",
     FORM_ORIGIN: "Nguồn gửi form không hợp lệ. Mở trang cấu hình trực tiếp trong Safari.",
     FORM_CONTENT_TYPE: "Form không đúng định dạng. Mở lại trang cấu hình.",
-    FORM_BODY_MISSING: "Script không nhận được nội dung form. Kiểm tra M2 Build 17 và tải lại script.",
+    FORM_BODY_MISSING: "Script không nhận được nội dung form. Kiểm tra M2 Build 18 và tải lại script.",
     FORM_BODY_UNSUPPORTED: "Kiểu nội dung form chưa được hỗ trợ.",
     FORM_TOO_LARGE: "Nội dung form vượt giới hạn.",
     FORM_INVALID: "Nội dung form không hợp lệ. Mở lại trang cấu hình.",
@@ -22,7 +22,9 @@
     SESSION_RESET_FAILED: "Không đặt lại được phiên chụp trong storage.",
     CONFIG_WRITE_FAILED: "Không ghi được cấu hình vào storage.",
     CONFIG_VERIFY_FAILED: "Đã gọi ghi nhưng chưa đọc lại được cấu hình đúng từ storage.",
-    SETUP_ERROR: "Không lưu được cấu hình. Gửi mã lỗi này để kiểm tra."
+    SETUP_ERROR: "Không lưu được cấu hình. Gửi mã lỗi này để kiểm tra.",
+    PREVIEW_NOT_READY: "Chưa có cấu hình hoặc phiên chụp đang hoạt động. Chụp lại một ảnh Noel rồi mở /preview.",
+    PREVIEW_CLIENT_UNAVAILABLE: "Script chưa có HTTP client để đọc phiên backend."
   };
   var response = { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }, body: "Invalid setup request." };
   function reply(status, body, html) {
@@ -69,6 +71,51 @@
   function statusCode(code) {
     return code === "NONCE_INVALID" || code === "FORM_ORIGIN" ? 403 : /^(?:FORM_|TOKEN_)/.test(code) ? 400 : 500;
   }
+  function openPreview() {
+    if (safeStatus("").configuration !== "stored") stop("PREVIEW_NOT_READY");
+    var config, session;
+    try {
+      config = JSON.parse($persistentStore.read(CONFIG_KEY));
+      session = JSON.parse($persistentStore.read("MKC_PTB_ACTIVE_SESSION_V1") || "null");
+    } catch (ignored) { stop("PREVIEW_NOT_READY"); }
+    if (!session || session.origin !== BACKEND || session.template_id !== "mkc_ptb_noel_4" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(session.session_id || "") ||
+        !(Date.parse(session.expires_at) > Date.now())) stop("PREVIEW_NOT_READY");
+    if (typeof $httpClient === "undefined" || typeof $httpClient.get !== "function") stop("PREVIEW_CLIENT_UNAVAILABLE");
+    var settled = false, timer;
+    function complete(code, imageUrl) {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined && typeof clearTimeout === "function") clearTimeout(timer);
+      if (imageUrl) {
+        reply(302, "", false);
+        response.headers.Location = imageUrl;
+      } else reply(503, "Không mở được ảnh backend. Mã lỗi: " + code + ". Chỉ gửi mã lỗi; không gửi URL ảnh hoặc token.", false);
+      $done({ response: response });
+    }
+    if (typeof setTimeout === "function") timer = setTimeout(function () { complete("PREVIEW_TIMEOUT"); }, 8000);
+    try {
+      // This GET neither creates a session nor advances/deletes an accepted slot.
+      $httpClient.get({ url: BACKEND + "/v1/photobooth/sessions/" + session.session_id, timeout: 6,
+        headers: { Authorization: "Bearer " + config.backend_token, Accept: "application/json" } }, function (error, result, body) {
+        if (settled) return;
+        try {
+          if (error || !result) return complete("PREVIEW_NETWORK");
+          var status = Number(result.status || result.statusCode);
+          if (status === 401) return complete("PREVIEW_UNAUTHORIZED");
+          if (status === 404) return complete("PREVIEW_EXPIRED");
+          if (status !== 200 || typeof body !== "string" || body.length > 16384) return complete("PREVIEW_RESPONSE_INVALID");
+          var receipt = JSON.parse(body);
+          var prefix = BACKEND + "/v1/photobooth/images/";
+          if (!receipt || receipt.session_id !== session.session_id || receipt.template_id !== "mkc_ptb_noel_4" ||
+              !Number.isInteger(receipt.received) || receipt.received < 1 || receipt.received > 4 ||
+              typeof receipt.preview_url !== "string" || receipt.preview_url.indexOf(prefix) !== 0 ||
+              !/^[A-Za-z0-9_-]{43}\.png$/.test(receipt.preview_url.slice(prefix.length))) return complete("PREVIEW_RESPONSE_INVALID");
+          complete(null, receipt.preview_url);
+        } catch (ignored) { complete("PREVIEW_RESPONSE_INVALID"); }
+      });
+    } catch (ignored) { complete("PREVIEW_NETWORK"); }
+  }
   function safeStatus(code) {
     var configuration = "missing", last = null;
     try {
@@ -107,13 +154,14 @@
   }
   try {
     var request = typeof $request === "object" && $request ? $request : {};
-    if (!/^http:\/\/mkc-ptb-setup\.invalid(?:\/(?:save|favicon\.ico|status(?:\?code=[A-Z_]{1,40})?)?)?$/.test(request.url || "")) {
+    if (!/^http:\/\/mkc-ptb-setup\.invalid(?:\/(?:save|preview|favicon\.ico|status(?:\?code=[A-Z_]{1,40})?)?)?$/.test(request.url || "")) {
       $done({}); return;
     }
     if (typeof $persistentStore === "undefined" || !$persistentStore ||
         typeof $persistentStore.read !== "function" || typeof $persistentStore.write !== "function") stop("STORAGE_UNAVAILABLE");
     var route = request.url.slice(ORIGIN.length) || "/";
     if (request.method === "GET" && route === "/favicon.ico") reply(204, "", false);
+    else if (request.method === "GET" && route === "/preview") return openPreview();
     else if (request.method === "GET" && /^\/status(?:\?code=[A-Z_]{1,40})?$/.test(route)) {
       var code = route.indexOf("?code=") === -1 ? "" : route.split("?code=")[1];
       if (code && code !== "SAVED" && !Object.prototype.hasOwnProperty.call(ERRORS, code)) stop("FORM_INVALID");
@@ -126,8 +174,9 @@
       writeChecked(JSON.stringify({ value: nonce, expires: Date.now() + 600000 }), NONCE_KEY, "NONCE_WRITE_FAILED", "NONCE_READ_FAILED");
       reply(200, '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
         '<title>MKC Photobooth</title><style>body{font:17px system-ui;max-width:560px;margin:36px auto;padding:20px;line-height:1.5}input,button{box-sizing:border-box;width:100%;padding:14px;font:inherit;margin:10px 0}button{background:#1456a0;color:white;border:0;border-radius:8px}</style>' +
-        '<h1>Noel 4 ảnh</h1><p>Setup Build 17</p><p>Backend: ' + BACKEND + '</p>' +
+        '<h1>Noel 4 ảnh</h1><p>Setup Build 18</p><p>Backend: ' + BACKEND + '</p>' +
         '<p><a href="/status">Xem trạng thái cấu hình và lần chụp gần nhất</a></p>' +
+        '<p><a href="/preview">Mở ảnh backend gần nhất</a></p>' +
         '<p>Nhập IMAGE_API_TOKEN lấy từ Environment của service Render. Token chỉ được lưu trên thiết bị này.</p>' +
         '<p>Profile trả ảnh đang thử nghiệm trên Locket. Sau khi lưu, chụp một ảnh để kiểm tra thông báo 1/4.</p>' +
         '<form method="post" action="/save"><input type="hidden" name="nonce" value="' + nonce + '">' +
@@ -187,7 +236,7 @@
     var status = statusCode(code);
     // Never serialize the submitted value, storage content or original exception.
     setupOutcome = code;
-    reply(status, ERRORS[code] + "\nMã lỗi: " + code + "\nSetup Build 17. Không gửi token; chỉ gửi mã lỗi hoặc dòng [MKC-PTB-SETUP].", false);
+    reply(status, ERRORS[code] + "\nMã lỗi: " + code + "\nSetup Build 18. Không gửi token; chỉ gửi mã lỗi hoặc dòng [MKC-PTB-SETUP].", false);
     label(code);
   }
   // Read the result through a separate GET instead of rendering a POST response.

@@ -1,0 +1,33 @@
+{
+  "source": "user-supplied-local-status-JSON-and-preview-answer",
+  "date": "2026-12-06",
+  "timezone": "Asia/Bangkok",
+  "status_report": {
+    "setup_build": "20261206_m0_m1_17",
+    "configuration": "stored",
+    "setup_result": "not_observed",
+    "last_capture": {
+      "build": "20261206_m0_m1_17",
+      "state": "captured",
+      "recorded_at": "2026-12-06T16:34:33.773Z",
+      "phase": "capture",
+      "backend_http_status": 200,
+      "backend_error_code": null,
+      "transport_error": null,
+      "response_body_kind": "string",
+      "received": 1,
+      "elapsed_ms": 3279
+    }
+  },
+  "user_reports_native_preview": "Still cannot apply filter",
+  "backend_first_capture_confirmed": true,
+  "native_preview_visible": false,
+  "accepted_native_response_schema_verified": false,
+  "client_preview_download_verified": false,
+  "candidate_diagnostic_module_build": "20261206_m0_m1_18",
+  "candidate_diagnostic_device_verified": false,
+  "candidate_local_tests_passed": 84,
+  "candidate_changed_syntax_files_passed": 3,
+  "token_or_image_URL_collected": false,
+  "real_photo_or_production_token_used_by_agent": false
+}

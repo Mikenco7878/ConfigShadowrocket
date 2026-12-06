@@ -1,5 +1,24 @@
 Photobooth MKC — M0 + M1
 
+## Nhận ảnh thành công, preview native lỗi — M2 build 18 (06/12/2026, UTC+7)
+
+Status người dùng cung cấp xác nhận bridge17 captured/HTTP200/received1 trong
+3279ms, nhưng Locket vẫn không áp dụng được filter. Đã kết nối backend; chưa
+xác minh schema native hoặc client tải ảnh. Xem evidence/20261206-first-capture-preview-failed.json.
+
+Module/Setup18 thêm GET http://mkc-ptb-setup.invalid/preview: chỉ đọc phiên có
+sẵn bằng credential MKC, rồi redirect tới PNG thật trên đúng backend của chủ
+dự án. Không tạo/xóa phiên hoặc tiến ô, không log URL/token. Sau một lần chụp,
+mở /preview và chỉ báo ảnh có hiện hay mã lỗi. URL ảnh là riêng tư, không gửi.
+Module thêm M1 response-only probe max16KiB để xem schema Locket nhận được;
+M1 module riêng giữ tắt. Có thể runtime bỏ qua hook cho response local: không
+có log không phải bằng chứng schema. Nếu có [MKC-PTB-M1] response thì gửi metadata.
+
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_18
+Không cần lưu lại token nếu configuration=stored. Bridge vẫn17, logger15,
+backend15 và UI13; không cần deploy Render lần này. Còn cần kiểm thử viewer
+và preview native trên iPhone. Hướng dẫn: BACKEND.txt. Các mục dưới là lịch sử.
+
 ## Trạng thái capture không cần console — M2 build 17 (06/12/2026, UTC+7)
 
 Safari của người dùng hiện nội dung form sau Lưu, không phải mã lỗi của setup.

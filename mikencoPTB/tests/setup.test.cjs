@@ -12,19 +12,22 @@ function run(request, values = new Map(), storage = true, options = {}) {
   const done = [], logs = []; let network = 0;
   const context = { $request: request, $done: value => done.push(JSON.parse(JSON.stringify(value))),
     console: { log: value => logs.push(value) },
-    $httpClient: { post: () => { network++; }, get: () => { network++; } } };
+    $httpClient: { post: () => { network++; }, get: (request, callback) => {
+      network++; if (!options.get) throw new Error('Unexpected HTTP GET');
+      options.get(request, callback);
+    } }, ...options.extra };
   if (storage) context.$persistentStore = {
     read: key => options.read ? options.read(key, values) : values.get(key),
     write: (value, key) => options.write ? options.write(value, key, values) : (values.set(key, value), true)
   };
   vm.runInNewContext(source, context, { timeout: 1000 });
   assert.equal(done.length, 1);
-  assert.equal(network, 0);
+  assert.equal(network, options.networkCalls || 0);
   for (const log of logs) {
     assert(log.startsWith('[MKC-PTB-SETUP] '));
     const label = JSON.parse(log.slice('[MKC-PTB-SETUP] '.length));
     assert.deepEqual(Object.keys(label).sort(), ['build', 'state']);
-    assert.equal(label.build, '20261206_m0_m1_17');
+    assert.equal(label.build, '20261206_m0_m1_18');
     assert(/^[A-Z_]+$|^(?:page_ready|saved)$/.test(label.state));
     assert(!log.includes(secret));
     assert(!log.includes('PRIVATE_EXCEPTION'));
@@ -92,7 +95,7 @@ test('status is read-only and exposes only allowlisted metadata from private sto
   const before = [...values];
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
   const status = JSON.parse(response.body);
-  assert.equal(status.setup_build, '20261206_m0_m1_17');
+  assert.equal(status.setup_build, '20261206_m0_m1_18');
   assert.equal(status.configuration, 'stored');
   assert.equal(status.last_capture.state, 'backend_transport_error');
   assert.equal(status.last_capture.build, 'unknown');
@@ -261,4 +264,96 @@ test('storage failures expose only a fixed stage code and preserve exactly one d
   const response = save(values, { nonce: 'any' });
   assert(response.response.body.includes('NONCE_READ_FAILED'));
   assert(!response.response.body.includes('PRIVATE_EXCEPTION'));
+});
+
+function previewSession(values) {
+  const session = { session_id: '12345678-abcd-4000-8000-123456789abc', template_id: 'mkc_ptb_noel_4',
+    origin: 'https://mkc-photobooth.onrender.com', expires_at: new Date(Date.now() + 60000).toISOString() };
+  values.set('MKC_PTB_ACTIVE_SESSION_V1', JSON.stringify(session));
+  return session;
+}
+function previewReceipt(session) {
+  return { session_id: session.session_id, template_id: session.template_id, received: 1,
+    preview_url: session.origin + '/v1/photobooth/images/' + 'a'.repeat(43) + '.png' };
+}
+
+test('preview reads the existing owner session and redirects only to its real image without changing slots', () => {
+  const values = new Map(); open(values); save(values);
+  const session = previewSession(values), receipt = previewReceipt(session);
+  const before = [...values];
+  const result = run({ url: origin + '/preview', method: 'GET', headers: { Authorization: 'PRIVATE_NATIVE_AUTH', Cookie: 'PRIVATE_COOKIE' } }, values, true, {
+    networkCalls: 1, get(options, callback) {
+      assert.equal(options.url, session.origin + '/v1/photobooth/sessions/' + session.session_id);
+      assert.equal(options.headers.Authorization, 'Bearer ' + secret);
+      assert.deepEqual(Object.keys(options.headers).sort(), ['Accept', 'Authorization']);
+      assert(!JSON.stringify(options).includes('PRIVATE_NATIVE_AUTH'));
+      assert(!JSON.stringify(options).includes('PRIVATE_COOKIE'));
+      callback(null, { status: 200 }, JSON.stringify(receipt));
+    }
+  }).response;
+  assert.equal(result.status, 302);
+  assert.equal(result.headers.Location, receipt.preview_url);
+  assert.equal(result.headers['Referrer-Policy'], 'no-referrer');
+  assert.equal(result.body, '');
+  assert(!JSON.stringify(result).includes(secret));
+  assert.deepEqual([...values], before);
+});
+
+test('preview rejects missing, expired and foreign sessions before any network request', () => {
+  for (const variant of ['missing', 'expired', 'foreign', 'invalid_id']) {
+    const values = new Map(); open(values); save(values);
+    const session = previewSession(values);
+    if (variant === 'missing') values.delete('MKC_PTB_ACTIVE_SESSION_V1');
+    else {
+      if (variant === 'expired') session.expires_at = new Date(1).toISOString();
+      if (variant === 'foreign') session.origin = 'https://other.invalid';
+      if (variant === 'invalid_id') session.session_id = '../PRIVATE';
+      values.set('MKC_PTB_ACTIVE_SESSION_V1', JSON.stringify(session));
+    }
+    const result = run({ url: origin + '/preview', method: 'GET' }, values).response;
+    assert.equal(result.status, 500);
+    assert(result.body.includes('PREVIEW_NOT_READY'));
+    assert(!result.headers.Location);
+    assert(!result.body.includes('PRIVATE'));
+  }
+});
+
+test('preview errors never echo backend messages, credentials or unapproved image URLs', () => {
+  for (const variant of ['network', 'unauthorized', 'expired', 'json', 'foreign', 'oversized']) {
+    const values = new Map(); open(values); save(values);
+    const session = previewSession(values), receipt = previewReceipt(session);
+    if (variant === 'foreign') receipt.preview_url = 'https://private.invalid/' + secret;
+    const result = run({ url: origin + '/preview', method: 'GET' }, values, true, {
+      networkCalls: 1, get(options, callback) {
+        if (variant === 'network') return callback(new Error('PRIVATE_EXCEPTION ' + secret));
+        if (variant === 'unauthorized') return callback(null, { status: 401 }, secret);
+        if (variant === 'expired') return callback(null, { status: 404 }, secret);
+        callback(null, { status: 200 }, variant === 'json' ? 'PRIVATE_INVALID' : variant === 'oversized' ? 'x'.repeat(16385) : JSON.stringify(receipt));
+      }
+    }).response;
+    assert.equal(result.status, 503);
+    assert(result.body.includes('PREVIEW_'));
+    assert(!result.headers.Location);
+    assert(!result.body.includes(secret));
+    assert(!result.body.includes('PRIVATE'));
+  }
+});
+
+test('preview timeout and late callbacks still finish exactly once', () => {
+  const values = new Map(); open(values); save(values);
+  const session = previewSession(values);
+  let timeout;
+  const result = run({ url: origin + '/preview', method: 'GET' }, values, true, {
+    networkCalls: 1, extra: { setTimeout(fn) { timeout = fn; return 1; }, clearTimeout() {} },
+    get(options, callback) { timeout(); callback(null, { status: 200 }, JSON.stringify(previewReceipt(session))); }
+  }).response;
+  assert.equal(result.status, 503);
+  assert(result.body.includes('PREVIEW_TIMEOUT'));
+});
+
+test('preview method and URL scope are exact and never accept a user-supplied image locator', () => {
+  for (const url of [origin + '/preview?url=https://private.invalid/', origin + '/preview/extra', origin + '/preview#token=PRIVATE']) {
+    assert.deepEqual(run({ url, method: 'GET' }), {});
+  }
+  assert.equal(run({ url: origin + '/preview', method: 'POST' }).response.status, 405);
 });

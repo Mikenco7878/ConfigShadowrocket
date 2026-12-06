@@ -3,7 +3,7 @@
   "template_id": "mkc_ptb_noel_4",
   "display_name": "Noel 4 ảnh",
   "group_name": "Photobooth MKC 📸",
-  "status": "url-bridge-prepared-native-401-observed-output-profile-device-unverified",
+  "status": "backend-first-capture-confirmed-native-preview-failed",
   "registration": {
     "build": "20261206_m0_m1_13",
     "kind": "remote-catalog-with-native-fallback",
@@ -14,7 +14,7 @@
     "custom_filter_registered": true,
     "group_field": "sheet_filters",
     "picker_field": "picker_filters",
-    "backend_connected": false,
+    "backend_connected": true,
     "previous_ui_verified_build": "20261206_m0_m1_11",
     "device_verified": true
   },
@@ -25,14 +25,18 @@
     "native_control_selectable": null,
     "custom_item_selectable": true,
     "capture_started": true,
-    "safe_evidence": "../evidence/20261206-native-url-401.json"
+    "backend_received": 1,
+    "native_preview_visible": false,
+    "safe_evidence": "../evidence/20261206-first-capture-preview-failed.json"
   },
   "backend_candidate": {
-    "build": "20261206_m0_m1_15",
+    "build": "20261206_m0_m1_17",
     "request_filter_path": ["data", "filter_id"],
     "request_image_path": ["data", "image_url"],
     "source_origin_device_verified": false,
     "response_profile": "compatibility-candidate-not-device-verified",
+    "capture_device_verified": true,
+    "response_profile_device_verified": false,
     "device_verified": false
   },
   "thumbnail": {

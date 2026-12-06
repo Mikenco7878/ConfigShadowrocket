@@ -1,6 +1,47 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-Trạng thái backend build 15 / M2 setup và bridge build 17 — 06/12/2026 (UTC+7)
+Trạng thái backend build15 / bridge17 / M2 module và setup18 — 06/12/2026 (UTC+7)
+
+Backend đã nhận ảnh nhưng native preview lỗi — Build 18
+
+Người dùng gửi status bridge17: captured, received=1, HTTP200, elapsed3279ms;
+sau đó xác nhận Locket vẫn báo không thể áp dụng bộ lọc. Backend nhận ảnh đầu
+đã được xác nhận trên thiết bị; schema trả ảnh và việc client tải PNG chưa được
+xác nhận. setup_result=not_observed khi mở /status trực tiếp là bình thường.
+Evidence: evidence/20261206-first-capture-preview-failed.json. Không cần nhập
+lại token chỉ vì trạng thái này, và không đổi profile response khi chưa biết
+client đang nhận gì.
+
+M2 Build18 thêm http://mkc-ptb-setup.invalid/preview. Sau chụp Noel, mở ngay URL
+này trong Safari. Script GET tiến độ phiên đang hoạt động từ backend của chủ
+dự án bằng token MKC đã lưu, rồi302 tới preview_url thật của đúng phiên đó.
+Không tạo phiên mới, tăng ô, xóa ảnh hay chuyển Authorization/Cookie của Safari.
+Chỉ cho phép origin backend cố định và đường dẫn PNG ticket đúng định dạng.
+Không hiện URL/session_id trong /status hoặc log. Browser cần URL ảnh để mở;
+URL là quyền đọc tạm thời nên chỉ báo có hiện ảnh hay không, không copy URL.
+Phiên RAM hết hạn sau15 phút: PREVIEW_NOT_READY/PREVIEW_EXPIRED thì chụp lại
+một ảnh Noel rồi mở ngay /preview. GET metadata timeout6s, watchdog8s/module10s.
+Trang preview chưa được xác minh trên iPhone.
+
+M2 còn thêm hook mkc_ptb_native_response, tái sử dụng ptb_image_metadata.js
+Build15 ở http-response, max16KiB, chỉ đọc schema/status. Giữ module M1 riêng
+tắt để tránh probe trùng. Sau chụp, nếu có log [MKC-PTB-M1] phase=response thì
+gửi log metadata đó. Hook có thể không được gọi cho response cục bộ tùy runtime;
+không có log không chứng minh Locket nhận một schema cụ thể. Không gửi body,
+token hoặc URL ảnh. Viewer và observer là công cụ phân biệt lỗi ảnh/schema,
+không phải bằng chứng đã sửa được preview native.
+
+Thứ tự: cập nhật M2 bên dưới, giữ cấu hình đang stored, chụp một ảnh Noel, mở
+/preview và báo ảnh có hiện hay mã lỗi; gửi kèm M1 response metadata nếu có.
+Bridge vẫn Build17, backend vẫn Build15, không cần deploy Render cho thay đổi
+này. Chưa cần nối AI cho filter khác. Main UI13 giữ nguyên.
+
+Kiểm thử Build18: PASS84/84, node --check PASS3/3 file JS/CJS sửa đổi. Có mock
+GET phiên/redirect tới ảnh, auth/header isolation, nguồn redirect sai, phiên
+hết hạn, lỗi HTTP/JSON, watchdog và callback trễ. Không dùng token/ảnh production
+trong test. Viewer và response hook mới chưa được xác nhận trên iPhone.
+
+Lịch sử chẩn đoán không cần console — Build 17
 
 Chẩn đoán không cần console — Build 17
 
@@ -73,13 +114,13 @@ Các bước thử trên Render và iPhone
    {"status":"ok","active":0,"build":"20261206_m0_m1_15"}
    active có thể khác0 khi đang xử lý. Nếu service ngủ, mở health trước khi chụp.
 
-2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build17,
+2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build18,
    tải lại script, tắt các bản M2 trùng. Giữ HTTPS Decryption/MITM cho đúng hai
    host Locket trong module; không cần MITM host Render hoặc trang setup HTTP.
    Tắt remoteLK.module/update.module nếu đang bật: chúng có rewrite cùng
    generateFilteredImage sang backend khác. Tắt locketest.module khi thử M2
    để tránh request hook trùng. Không cần sửa hoặc xóa các file đó.
-   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_17
+   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_18
 
 3. Khi Shadowrocket đang bật, nhập chính xác vào Safari:
    http://mkc-ptb-setup.invalid/
