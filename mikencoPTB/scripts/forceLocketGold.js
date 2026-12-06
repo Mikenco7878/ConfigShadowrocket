@@ -1,5 +1,5 @@
 // Locket Remote Config
-// Updated: 17:57:07 06/12/2026 (UTC+7) - build 09, Shadowrocket group configuration.
+// Updated: 18:14:08 06/12/2026 (UTC+7) - build 10, native filter placeholder for the MKC group.
 (function () {
 var result = {};
 
@@ -84,14 +84,15 @@ try {
     camera: JSON.stringify({ gold_max_duration: 30.0, goldMaxDuration: 30.0, max_duration: 30.0, maxDuration: 30.0, ultra_wide: true, ultraWide: true, volume_button: true, volumeButton: true, flash_button: true, telephoto: true, srgb: true, lanczos: true, quality_mbps: 0.9, qualityMbps: 0.9 }),
     camera_roll: JSON.stringify({ gold_max_duration: 30.0, goldMaxDuration: 30.0, video_max_duration: 30.0, videoMaxDuration: 30.0, max_duration: 30.0, maxDuration: 30.0, trim_max_duration: 30.0, trimMaxDuration: 30.0, camera_roll_max_duration: 30.0, quality_mbps: 0.9, qualityMbps: 0.9, flash_button: true }),
     live_photos: JSON.stringify({ capture: true, viewing: true, catch_up: true, widget_looping_mode: "never" }),
-    // Group and selectable IDs only; image-processing routes are a separate step.
+    // Native placeholder for group visibility only; keep its original name and behavior.
+    // The custom mkc_ptb_noel_4 template is not registered with Locket yet.
     camera_filter_config: JSON.stringify({
       allows_custom_filters: true,
       show_filter_button: true,
       sheet_enabled: true,
       open_sheet_immediately: true,
       sheet_filters: [
-        { title: { en: "Photobooth MKC 📸" }, filter_ids: ["mkc_ptb_noel_4"] },
+        { title: { en: "Photobooth MKC 📸" }, filter_ids: ["okay_wig"] },
         { title: { en: "Goofy (Filters and AI coming soon)" }, filter_ids: ["okay_wig", "influencer", "looks_maxxing", "toothless", "bye_brows"] },
         { title: { en: "Looks" }, filter_ids: ["bowling_ball", "blonde_bleached", "beard", "bob_cut", "buns", "tatted", "mohawk", "braces", "bye_brows"] },
         { title: { en: "Celebrate" }, filter_ids: ["slimed", "princess", "disco_lights", "cash_money", "happy_birthday"] },
@@ -99,7 +100,7 @@ try {
         { title: { en: "Costumes" }, filter_ids: ["wedding", "cowboy_cowgirl", "giraffe", "clown"] },
         { title: { en: "Holidays" }, filter_ids: ["easter_bunney_cutout", "easter_chick_cutout", "bearded", "leprechaun", "lucky_face", "sweet_hearts", "elf_cutout", "santa_cutout", "frosty"] }
       ],
-      picker_filters: ["mkc_ptb_noel_4", "okay_wig", "influencer", "looks_maxxing", "toothless", "bye_brows", "bowling_ball", "blonde_bleached", "beard", "bob_cut", "buns", "tatted", "mohawk", "braces", "slimed", "princess", "disco_lights", "cash_money", "happy_birthday", "cutesy", "sticker_face", "flower_crown", "love_bug", "wedding", "cowboy_cowgirl", "giraffe", "clown", "easter_bunney_cutout", "easter_chick_cutout", "bearded", "leprechaun", "lucky_face", "sweet_hearts", "elf_cutout", "santa_cutout", "frosty"]
+      picker_filters: ["okay_wig", "influencer", "looks_maxxing", "toothless", "bye_brows", "bowling_ball", "blonde_bleached", "beard", "bob_cut", "buns", "tatted", "mohawk", "braces", "slimed", "princess", "disco_lights", "cash_money", "happy_birthday", "cutesy", "sticker_face", "flower_crown", "love_bug", "wedding", "cowboy_cowgirl", "giraffe", "clown", "easter_bunney_cutout", "easter_chick_cutout", "bearded", "leprechaun", "lucky_face", "sweet_hearts", "elf_cutout", "santa_cutout", "frosty"]
     }),
     camera_roll_preview_enabled: "true",
     camera_roll_video_enabled: "true",

@@ -1,0 +1,23 @@
+{
+  "source": "user-reported-ui-observation",
+  "date": "2026-12-06",
+  "timezone": "Asia/Bangkok",
+  "recommended_build": "20261206_m0_m1_09",
+  "runtime_build_verified": false,
+  "locket_version": null,
+  "raw_response_available": false,
+  "ui": {
+    "existing_groups_visible": true,
+    "photobooth_group_visible": false
+  },
+  "interpretation": {
+    "confirmed": [
+      "The user reports that existing groups are visible and only MKC is missing",
+      "Build 09 lists the new mkc_ptb_noel_4 ID without a filter definition"
+    ],
+    "hypothesis": "The client discards the unregistered ID and hides its empty group",
+    "next_ui_test": "Keep the MKC title and reference unchanged native okay_wig instead",
+    "custom_filter_registration_verified": false,
+    "build10_device_verified": false
+  }
+}

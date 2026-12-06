@@ -1,22 +1,30 @@
 Photobooth MKC — M0 + M1
 
-## Bản kiểm thử Shadowrocket — build 09 (06/12/2026, UTC+7)
+## Bản kiểm thử Shadowrocket — build 10 (06/12/2026, UTC+7)
 
-Đăng ký nhóm theo đúng cách người dùng yêu cầu: khai báo trực tiếp trong
-`camera_filter_config.sheet_filters` và `camera_filter_config.picker_filters`.
-Build hiện tại: `20261206_m0_m1_09`.
+Người dùng xác nhận các nhóm cũ hiện, chỉ thiếu Photobooth MKC 📸 sau khi được
+gửi build 09. Bản đó chỉ thêm ID mkc_ptb_noel_4 mà chưa có định nghĩa filter để
+Locket resolve. Bằng chứng build 04 cũng cho thấy nhóm dùng ID có sẵn hiện,
+nhóm dùng ID mới không hiện. Khả năng client loại ID không nhận diện và ẩn nhóm
+rỗng là giả thuyết cần kiểm tra; chưa có capture xác minh logic nội bộ client.
+Quan sát mới được ghi tại evidence/20261206-build09.json, không chứa token/body.
+
+Build 10 giữ cách khai báo trực tiếp, cho nhóm MKC tham chiếu ID okay_wig có sẵn
+để kiểm tra giao diện. Không đổi tên, định danh hay hành vi filter okay_wig.
+Đây là item tạm kiểm tra nhóm, chưa phải khung Noel hoặc chức năng Photobooth.
+Build hiện tại: `20261206_m0_m1_10`.
 
   sheet_filters: [
-    { title: { en: "Photobooth MKC 📸" }, filter_ids: ["mkc_ptb_noel_4"] },
+    { title: { en: "Photobooth MKC 📸" }, filter_ids: ["okay_wig"] },
     // Các nhóm Goofy, Looks, Celebrate, Cute, Costumes, Holidays giữ nguyên.
   ],
-  picker_filters: ["mkc_ptb_noel_4", /* các ID cũ giữ nguyên */]
+  picker_filters: ["okay_wig", /* các ID cũ giữ nguyên, tổng 35 ID */]
 
 - Script RC luôn dùng khai báo trực tiếp, đưa nhóm MKC lên đầu và gộp với danh
   sách server mà không nhân đôi tham chiếu. Module không còn truyền argument RC.
 - Không thêm object catalog, `filters`, `remote_filters`, `remoteFilters`,
   `pickerFilters` hoặc `sheetFilters`. Nếu các field này đã có ở upstream thì
-  giữ nguyên; chúng không phải điều kiện để đăng ký nhóm/picker.
+  giữ nguyên. Khai báo nhóm/picker chỉ tham chiếu ID, không định nghĩa filter mới.
 - Đã bỏ các hàm valueType, isRecord, describeServerResponse, isIdList,
   isGroupList, appendIds, configurePhotobooth; bỏ nhóm đối chứng, các chế độ
   observe/register/control và log [MKC-PTB-RC] của script response.
@@ -27,16 +35,18 @@ Build hiện tại: `20261206_m0_m1_09`.
 - Không tự đổi state `NO_CHANGE` thành `UPDATE`, không ép SDK fetch/activate.
 - Giữ nguyên RevenueCat, captions và output ngoài cấu hình filter.
 
-Backend là bước riêng, chưa nối trong bản này. ID `mkc_ptb_noel_4` là tham chiếu
-để nối xử lý về sau; khai báo title không tự tạo ảnh, session hoặc số slot.
-Chưa xác nhận client resolve ID mới và hiển thị nhóm trên iPhone. Bằng chứng
-build 04 trong evidence/ vẫn được giữ nguyên làm lịch sử, không đổi thành PASS.
+Backend là bước riêng, chưa nối trong bản này. ID `mkc_ptb_noel_4` chỉ còn là ID
+thiết kế trong manifest, không được thêm vào picker/sheet mặc định. TODO: xác minh
+cơ chế định nghĩa filter mới mà Locket thực sự hỗ trợ trước khi đưa ID này trở lại.
+Khai báo title không tự tạo ảnh, session hoặc số slot. Chưa xác nhận build 10 hiện
+nhóm trên iPhone. Bằng chứng build 04/09 giữ nguyên là chưa hiển thị thành công.
 Thumbnail/layout trong manifest vẫn là bản thiết kế local, không đưa vào RC.
 
 Kiểm tra local:
   node --test mikencoPTB/tests/ptb.test.cjs
   node --check mikencoPTB/scripts/forceLocketGold.js
-Kết quả kiểm tra trước phát hành: PASS 27/27, gồm giữ dữ liệu server, không thêm catalog alias,
+Kết quả kiểm tra trước phát hành: PASS 28/28, gồm tham chiếu native cho nhóm MKC,
+giữ dữ liệu server, không thêm catalog alias,
 không nhân đôi, không log response riêng tư, JSON hỏng/rỗng, regex đúng/sai và
 HTTP loopback. Output ngoài filter và hai file RevenueCat/header giữ nguyên.
 
@@ -48,19 +58,20 @@ Tắt base Locket khác có hook RC trùng, bật HTTPS Decryption/MITM, tải l
 và script. M1 debug là tùy chọn và giữ build 05. Dừng server LAN bằng Ctrl+C.
 
 Link cài module kiểm thử:
-https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/mkc.sgmodule?v=20261206_m0_m1_09
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/mkc.sgmodule?v=20261206_m0_m1_10
 
 Kiểm thử trên iPhone sau khi cập nhật:
 1. Trong Shadowrocket, tắt các bản base Locket cũ đang cùng sửa RC/RevenueCat.
 2. Thêm hoặc cập nhật module từ link trên, tải lại script và kiểm tra #!desc có
-   Build 09, ngày 06/12/2026. Module tự bật MITM cho hai host đã khai báo; cần
+   Build 10, ngày 06/12/2026. Module tự bật MITM cho hai host đã khai báo; cần
    bật HTTPS Decryption và cài/tin cậy chứng chỉ MITM đang dùng trên thiết bị.
 3. Đóng/mở lại Locket và mở camera → Filter. Kiểm tra nhóm Photobooth MKC 📸,
-   Goofy, Looks, Celebrate, Cute, Costumes và Holidays. Script giữ nhóm server
-   đã có, nên danh sách thực tế có thể có thêm nhóm.
+   trong đó có item native okay_wig; item này vẫn dùng hành vi gốc, không tạo ảnh
+   Photobooth. Các nhóm Goofy, Looks, Celebrate, Cute, Costumes và Holidays giữ
+   nguyên. Script giữ nhóm server đã có, nên danh sách có thể có thêm nhóm.
 4. Nếu chưa thấy, kiểm tra module/script đã được cập nhật và đã có fetch RC mới.
-   Không mặc định thiếu nhóm là do cache hoặc server ảnh; client vẫn có thể
-   không resolve ID mkc_ptb_noel_4. Chưa ghi nhận build 09 hiển thị thành công.
+   Ghi rõ các nhóm cũ có hiện và nhóm MKC có hiện không. Không tự kết luận do cache
+   hoặc server ảnh. Chưa ghi nhận build 10 hiển thị thành công.
 5. Chỉ kiểm tra giao diện nhóm trong đợt này. Chưa cần bật ptb_image_debug.module
    hoặc chụp/tạo ảnh. Sau khi người dùng xác nhận UI mới tiếp tục backend ảnh.
 

@@ -12,6 +12,7 @@ const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 const rcUrl = 'https://firebaseremoteconfig.googleapis.com/v1/projects/locket-4252a/namespaces/firebase:fetch';
 const imageUrl = 'https://api.locketcamera.com/generateFilteredImage';
 const id = 'mkc_ptb_noel_4';
+const uiFilterId = 'okay_wig';
 const groupTitle = 'Photobooth MKC ' + String.fromCodePoint(0x1f4f8);
 
 function run(file, request, response, argument) {
@@ -55,8 +56,8 @@ test('registration preserves upstream definitions, groups, unknown fields and or
   assert(config.picker_filters.includes('server_only'));
   const defaults = configOf(remote({}, 'debug').result);
   for (const oldId of defaults.picker_filters) assert(config.picker_filters.includes(oldId));
-  assert.equal(config.picker_filters.filter(value => value === id).length, 1);
-  assert.deepEqual(config.sheet_filters.find(group => group.title.en === 'Photobooth MKC 📸'), { title: { en: 'Photobooth MKC 📸' }, filter_ids: [id] });
+  assert.equal(config.picker_filters.filter(value => value === uiFilterId).length, 1);
+  assert.deepEqual(config.sheet_filters.find(group => group.title.en === 'Photobooth MKC 📸'), { title: { en: 'Photobooth MKC 📸' }, filter_ids: [uiFilterId] });
   assert.equal(config.filters, undefined, 'no invented filter definition');
   assert.equal(JSON.parse(result.body).entries.unrelated, 'keep');
   assert.equal(logs.length, 0);
@@ -66,7 +67,7 @@ test('direct group registration is idempotent', () => {
   const once = remote({ camera_filter_config: JSON.stringify(upstream()) });
   const twice = remote(JSON.parse(once.result.body).entries);
   assert.deepEqual(configOf(twice.result), configOf(once.result));
-  assert.equal(configOf(twice.result).picker_filters.filter(value => value === id).length, 1);
+  assert.equal(configOf(twice.result).picker_filters.filter(value => value === uiFilterId).length, 1);
 });
 
 test('direct declarations work without an upstream filter config', () => {
@@ -74,11 +75,28 @@ test('direct declarations work without an upstream filter config', () => {
     const { result, logs } = remote(entries);
     const configured = configOf(result);
     assert.equal(configured.sheet_filters[0].title.en, groupTitle);
-    assert.deepEqual(configured.sheet_filters[0].filter_ids, [id]);
-    assert(configured.picker_filters.includes(id));
+    assert.deepEqual(configured.sheet_filters[0].filter_ids, [uiFilterId]);
+    assert(configured.picker_filters.includes(uiFilterId));
+    assert(!configured.picker_filters.includes(id), 'unregistered template is not offered as selectable');
     assert.equal(configured.filters, undefined);
     assert.equal(logs.length, 0);
   }
+});
+
+test('MKC keeps a native reference when unknown custom IDs cannot be resolved', () => {
+  const configured = configOf(remote({}).result);
+  const existingIds = new Set(configured.sheet_filters.slice(1).flatMap(group => group.filter_ids));
+  const mkc = configured.sheet_filters[0];
+  assert(mkc.filter_ids.length > 0);
+  assert(mkc.filter_ids.every(filterId => existingIds.has(filterId)));
+  assert.equal(configured.picker_filters.length, 35);
+  assert.equal(new Set(configured.picker_filters).size, 35);
+  assert(!configured.picker_filters.includes(id));
+  const manifest = JSON.parse(read('assets/mkc_ptb_noel_4.template.json'));
+  assert.equal(manifest.registration.ui_placeholder_filter_id, mkc.filter_ids[0]);
+  assert.equal(manifest.registration.custom_filter_registered, false);
+  assert.equal(manifest.registration.backend_connected, false);
+  assert.equal(manifest.registration.device_verified, false);
 });
 
 test('incompatible live values are preserved and never used for guessed registration', () => {
@@ -117,12 +135,12 @@ test('registration preserves unknown upstream fields without inventing catalog a
   const original = { pickerFilters: ['live'], sheetFilters: [], customCatalog: { keep: true } };
   const configured = configOf(remote({ camera_filter_config: JSON.stringify(original) }).result);
   for (const key of Object.keys(original)) assert.deepEqual(configured[key], original[key]);
-  assert(configured.picker_filters.includes(id));
+  assert(configured.picker_filters.includes(uiFilterId));
   assert.equal(configured.remoteFilters, undefined);
   assert.equal(configured.filters, undefined);
 });
 
-test('sheet registration does not depend on or modify a remote catalog', () => {
+test('native placeholder does not require or modify a remote catalog', () => {
   for (const value of [undefined, null, 'opaque', [], { server_only: { future: 'keep' } }]) {
     const original = upstream();
     if (value === undefined) delete original.remote_filters;
@@ -132,15 +150,15 @@ test('sheet registration does not depend on or modify a remote catalog', () => {
     assert.equal(configured.remoteFilters, undefined);
     assert.equal(configured.filters, undefined);
     assert.equal(configured.sheet_filters[0].title.en, 'Photobooth MKC 📸');
-    assert.deepEqual(configured.sheet_filters[0].filter_ids, [id]);
-    assert(configured.picker_filters.includes(id));
+    assert.deepEqual(configured.sheet_filters[0].filter_ids, [uiFilterId]);
+    assert(configured.picker_filters.includes(uiFilterId));
   }
 });
 
 test('base module does not pass removed registration arguments', () => {
   const line = read('modules/mkc.sgmodule').split(/\r?\n/).find(line => line.startsWith('locket_rc ='));
   assert(!line.includes('argument='));
-  assert(line.includes('v=20261206_m0_m1_09'));
+  assert(line.includes('v=20261206_m0_m1_10'));
   const configured = configOf(remote({}).result);
   assert.equal(configured.sheet_filters[0].title.en, groupTitle);
   assert.equal(configured.filters, undefined);
@@ -183,7 +201,7 @@ test('RC guards fail open without logs or additional done calls', () => {
 test('RC identity matching handles header case and preserves unsupported filter groups', () => {
   for (const key of ['User-Agent', 'user-agent', 'USER-AGENT', 'uSeR-aGeNt']) {
     const { result, logs } = remote({}, undefined, { url: rcUrl, headers: { [key]: 'Locket/TEST' } });
-    assert(configOf(result).picker_filters.includes(id));
+    assert(configOf(result).picker_filters.includes(uiFilterId));
     assert.equal(logs.length, 0);
   }
   const original = JSON.stringify({ picker_filters: ['live'], sheet_filters: [{ title: { vi: 'PRIVATE_TITLE' }, filter_ids: ['live'] }] });
