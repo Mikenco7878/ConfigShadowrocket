@@ -1,0 +1,48 @@
+{
+  "source": "user-supplied-runtime-metadata-and-user-answer",
+  "date": "2026-12-06",
+  "timezone": "Asia/Bangkok",
+  "runtime_build_present": false,
+  "request": {
+    "time_as_reported": "19:57:43.015",
+    "path": "/generateFilteredImage",
+    "method": "POST",
+    "content_type": "application/json",
+    "body_bytes": 2069,
+    "observed_fields": [
+      { "name": "data", "type": "object" },
+      { "name": "data.<other>", "type": "object" },
+      { "name": "data.prompt", "type": "string" },
+      { "name": "data.image_url", "type": "string" },
+      { "name": "data.filter_id", "type": "string" },
+      { "name": "data.<other>", "type": "string" }
+    ],
+    "field_values_collected": false,
+    "image_source_origin_verified": false,
+    "image_transport_verified": false,
+    "filter_id_value_verified": false,
+    "host_verified": false,
+    "authorization_presence_verified": false
+  },
+  "response": {
+    "time_as_reported": "19:57:43.369",
+    "http_status": 401,
+    "body_bytes": 66,
+    "observed_fields": [
+      { "name": "error", "type": "object" },
+      { "name": "error.message", "type": "string" },
+      { "name": "error.status", "type": "string" }
+    ],
+    "error_values_collected": false,
+    "failure_origin_verified": false,
+    "exact_401_cause_verified": false
+  },
+  "user_reports_native_filter_success": false,
+  "native_success_schema_available": false,
+  "candidate_build": "20261206_m0_m1_15",
+  "candidate_output_profile_device_verified": false,
+  "candidate_setup_device_verified": false,
+  "local_tests_passed": 65,
+  "syntax_files_passed": 21,
+  "real_user_photo_or_production_token_used_by_agent": false
+}

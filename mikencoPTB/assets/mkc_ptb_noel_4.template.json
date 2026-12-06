@@ -3,7 +3,7 @@
   "template_id": "mkc_ptb_noel_4",
   "display_name": "Noel 4 ảnh",
   "group_name": "Photobooth MKC 📸",
-  "status": "selection-and-capture-user-confirmed-generation-error-routing-unverified",
+  "status": "url-bridge-prepared-native-401-observed-output-profile-device-unverified",
   "registration": {
     "build": "20261206_m0_m1_13",
     "kind": "remote-catalog-with-native-fallback",
@@ -25,7 +25,15 @@
     "native_control_selectable": null,
     "custom_item_selectable": true,
     "capture_started": true,
-    "safe_evidence": "../evidence/20261206-capture-generation-error.json"
+    "safe_evidence": "../evidence/20261206-native-url-401.json"
+  },
+  "backend_candidate": {
+    "build": "20261206_m0_m1_15",
+    "request_filter_path": ["data", "filter_id"],
+    "request_image_path": ["data", "image_url"],
+    "source_origin_device_verified": false,
+    "response_profile": "compatibility-candidate-not-device-verified",
+    "device_verified": false
   },
   "thumbnail": {
     "file": "mkc_ptb_noel_4.thumbnail.png",
@@ -54,7 +62,7 @@
   "production_overlay": null,
   "unverified": [
     "Whether one original photo or four separate captures are available",
-    "Original image transport and authenticated session field locations",
+    "Original image_url value, source origin and download permission",
     "Accepted response and image lifetime after closing preview",
     "Pixel-accurate transparent overlay including decoration occlusion"
   ]

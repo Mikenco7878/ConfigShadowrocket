@@ -1,10 +1,11 @@
 // M2: opt-in bridge to the owner's backend. Native field paths/response shape
-// must come from a device capture; no native schema is assumed by default.
+// come from an explicit private profile. The local setup's compatibility profile
+// is experimental until validated on the device.
 (function () {
   var CONFIG_KEY = "MKC_PTB_BACKEND_CONFIG_V1";
   var SESSION_KEY = "MKC_PTB_ACTIVE_SESSION_V1";
   var TEMPLATE_ID = "mkc_ptb_noel_4";
-  var finished = false, config, request, selected = false, watchdog;
+  var finished = false, config, request, selected = false, watchdog, backendStatus = null, backendCode = null;
 
   function finish(value) {
     if (finished) return;
@@ -13,8 +14,9 @@
     $done(value);
   }
   function label(state, received) {
-    try { console.log("[MKC-PTB-BRIDGE] " + JSON.stringify({ build: "20261206_m0_m1_12", state: state,
-      received: typeof received === "number" ? received : null })); } catch (ignored) {}
+    try { console.log("[MKC-PTB-BRIDGE] " + JSON.stringify({ build: "20261206_m0_m1_15", state: state,
+      received: typeof received === "number" ? received : null,
+      backend_http_status: backendStatus, backend_error_code: backendCode })); } catch (ignored) {}
   }
   function fail(state) {
     label(state);
@@ -37,6 +39,7 @@
     return object;
   }
   function post(path, payload, callback) {
+    backendStatus = null; backendCode = null;
     try {
       $httpClient.post({ url: config.backend_origin + path, timeout: /\/photos$/.test(path) ? 35 : 10,
         headers: { "Authorization": "Bearer " + config.backend_token, "Content-Type": "application/json" },
@@ -45,7 +48,11 @@
         try {
           if (error || !response || typeof data !== "string" || data.length > 16384) return fail("backend_error");
           var status = Number(response.status || response.statusCode);
+          backendStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : null;
           var body = JSON.parse(data);
+          var code = body && body.error && body.error.code;
+          var knownCodes = ["UNAUTHORIZED", "SESSIONS_NOT_CONFIGURED", "SESSION_NOT_FOUND", "SESSION_COMPLETE", "SESSION_BUSY", "SERVER_BUSY", "SESSION_MEMORY_LIMIT", "IMAGE_URL_NOT_ALLOWED", "IMAGE_DOWNLOAD_FAILED", "IMAGE_DOWNLOAD_TIMEOUT", "UNSUPPORTED_IMAGE_SOURCE", "IMAGE_TOO_LARGE", "INVALID_INPUT", "INTERNAL_ERROR"];
+          backendCode = typeof code === "string" && knownCodes.indexOf(code) !== -1 ? code : null;
           callback(status, body);
         } catch (ignored) { fail("backend_error"); }
       });
@@ -59,6 +66,18 @@
     request = typeof $request === "object" && $request ? $request : {};
     if (request.method !== "POST" ||
         !/^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$/.test(request.url || "")) return finish({});
+    var headers = request.headers || {};
+    var isLocket = Object.keys(headers).some(function (key) {
+      return key.toLowerCase() === "user-agent" && typeof headers[key] === "string" && headers[key].indexOf("Locket") !== -1;
+    });
+    var isJson = Object.keys(headers).some(function (key) {
+      return key.toLowerCase() === "content-type" && /^application\/json(?:\s*;|$)/i.test(headers[key]);
+    });
+    if (!isLocket || !isJson || typeof request.body !== "string" || request.body.length > 8 * 1024 * 1024) return finish({});
+    var nativeBody = JSON.parse(request.body);
+    // Field name is observed in the user's request. An unconfigured MKC shot
+    // should report setup failure instead of falling through to native generation.
+    selected = !!(nativeBody && nativeBody.data && nativeBody.data.filter_id === TEMPLATE_ID);
     if (typeof $persistentStore === "undefined" || typeof $httpClient === "undefined") return fail("configuration_missing");
     var rawConfig = typeof $argument === "string" && $argument.charAt(0) === "%"
       ? decodeURIComponent($argument) : $persistentStore.read(CONFIG_KEY);
@@ -73,22 +92,21 @@
         (config.capture_id_path !== undefined && !pathValid(config.capture_id_path)) ||
         !config.response_template || typeof config.response_template !== "object" || Array.isArray(config.response_template) ||
         JSON.stringify(config.response_template).indexOf('"$MKC_PREVIEW_URL"') === -1) return fail("configuration_missing");
-    var headers = request.headers || {};
-    var isLocket = Object.keys(headers).some(function (key) {
-      return key.toLowerCase() === "user-agent" && typeof headers[key] === "string" && headers[key].indexOf("Locket") !== -1;
-    });
-    var isJson = Object.keys(headers).some(function (key) {
-      return key.toLowerCase() === "content-type" && /^application\/json(?:\s*;|$)/i.test(headers[key]);
-    });
-    if (!isLocket || !isJson || typeof request.body !== "string" || request.body.length > 8 * 1024 * 1024) return finish({});
-    var nativeBody = JSON.parse(request.body);
-    if (at(nativeBody, config.filter_path) !== TEMPLATE_ID) return finish({});
+    if (at(nativeBody, config.filter_path) !== TEMPLATE_ID) return selected ? fail("profile_filter_path_mismatch") : finish({});
     selected = true;
     if (typeof setTimeout === "function") watchdog = setTimeout(function () { fail("backend_timeout"); }, 55000);
     var image = at(nativeBody, config.image_path);
-    if (typeof image !== "string" || image.length > 7 * 1024 * 1024 ||
-        !/^(?:data:image\/(?:png|jpeg|webp);base64,)?[A-Za-z0-9+/]+={0,2}$/.test(image)) return fail("unsupported_image_transport");
-    var payload = { image: image };
+    if (typeof image !== "string") return fail("unsupported_image_transport");
+    var payload;
+    if (/^https:\/\//.test(image)) {
+      if (config.allow_image_url !== true || image.length > 8192 || /[\u0000-\u0020\u007f\\#]/.test(image)) return fail("unsupported_image_transport");
+      // Only the source locator is forwarded; the backend enforces source origins,
+      // public DNS, TLS, redirect, byte and timeout limits before downloading it.
+      payload = { image_url: image };
+    } else {
+      if (image.length > 7 * 1024 * 1024 || !/^(?:data:image\/(?:png|jpeg|webp);base64,)?[A-Za-z0-9+/]+={0,2}$/.test(image)) return fail("unsupported_image_transport");
+      payload = { image: image };
+    }
     if (config.capture_id_path) {
       var captureId = at(nativeBody, config.capture_id_path);
       if (typeof captureId !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(captureId)) return fail("unsupported_capture_id");
@@ -119,7 +137,7 @@
             body.status !== (body.received === 4 ? "complete" : "collecting") ||
             typeof body.preview_url !== "string" || body.preview_url.indexOf(prefix) !== 0 ||
             !/^[A-Za-z0-9_-]{43}\.png$/.test(body.preview_url.slice(prefix.length))) return fail("backend_error");
-        // The exact native envelope comes from a verified device response profile.
+        // Render only the configured envelope using the real backend preview URL.
         var nativeResponse = JSON.stringify(config.response_template, function (key, value) {
           if (value === "$MKC_PREVIEW_URL") return body.preview_url;
           if (value === "$MKC_RECEIVED") return body.received;

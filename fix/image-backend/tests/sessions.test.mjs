@@ -184,7 +184,9 @@ async function httpServer(t, options = {}) {
 
 test('HTTP session API requires auth, returns PNG previews and keeps the legacy four-photo API', async t => {
   const { request } = await httpServer(t);
-  assert.equal((await request('/healthz')).status, 200);
+  const health = await request('/healthz');
+  assert.equal(health.status, 200);
+  assert.equal((await health.json()).build, '20261206_m0_m1_15');
   const unauthorized = await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID }, 'POST', false);
   assert.equal(unauthorized.status, 401);
   const response = await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID });
@@ -244,4 +246,37 @@ test('Render options use PORT, external HTTPS origin and generated base64 secret
   assert.equal(response.status, 201);
   assert.throws(() => loadPhotoboothOptions({ PORT: 'bad' }));
   assert.equal(loadPhotoboothOptions({}).host, '127.0.0.1');
+  assert.deepEqual(loadPhotoboothOptions({ IMAGE_SOURCE_ORIGINS: '' }).imageSourceOrigins, []);
+  assert.deepEqual(loadPhotoboothOptions({}).imageSourceOrigins, ['https://firebasestorage.googleapis.com', 'https://storage.googleapis.com']);
+});
+
+test('URL captures preserve four slots and retry receipts without re-downloading accepted photos', async t => {
+  let downloads = 0;
+  const sessions = store(t, { loadImageUrl: async value => { downloads++; return photos[Number(new URL(value).searchParams.get('slot'))]; },
+    renderAcknowledgement: async () => photos[0] });
+  const initial = create(sessions);
+  let final;
+  for (let index = 0; index < 4; index++) {
+    final = await sessions.capture(initial.session_id, { image_url: 'https://images.example.test/photo?slot=' + index });
+    assert.equal(final.received, index + 1);
+  }
+  const replay = await sessions.capture(initial.session_id, { image_url: 'https://images.example.test/photo?slot=3' });
+  assert.equal(replay.preview_url, final.preview_url);
+  assert.equal(replay.duplicate, true);
+  assert.equal(downloads, 4);
+  await assert.rejects(sessions.capture(initial.session_id, { image_url: 'https://images.example.test/new' }), error => error.code === 'SESSION_COMPLETE');
+  assert.equal(downloads, 4);
+});
+
+test('source download errors and ambiguous input cannot consume a session slot', async t => {
+  const sessions = store(t, { loadImageUrl: async () => { throw new Error('synthetic download failure'); } });
+  const initial = create(sessions);
+  await assert.rejects(sessions.capture(initial.session_id, { image_url: 'https://images.example.test/photo' }));
+  await assert.rejects(sessions.capture(initial.session_id, { image: encoded[0], image_url: 'https://images.example.test/photo' }), error => error.code === 'INVALID_INPUT');
+  assert.equal(sessions.get(initial.session_id).received, 0);
+  const { request } = await httpServer(t);
+  const created = await (await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID })).json();
+  const rejected = await request('/v1/photobooth/sessions/' + created.session_id + '/photos', { image_url: 'https://not-approved.invalid/photo' });
+  assert.equal(rejected.status, 400);
+  assert.equal((await rejected.json()).error.code, 'IMAGE_URL_NOT_ALLOWED');
 });

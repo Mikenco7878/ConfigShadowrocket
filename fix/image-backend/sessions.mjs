@@ -38,7 +38,7 @@ async function acknowledgement(received) {
 // closing the native preview never deletes an active session.
 export function createPhotoboothSessions({ publicOrigin, ttlMs = 15 * 60_000, maxSessions = 16,
   maxBytes = 64 * 1024 * 1024, now = Date.now, render = renderPhotoboothTemplate,
-  renderAcknowledgement = acknowledgement } = {}) {
+  renderAcknowledgement = acknowledgement, loadImageUrl } = {}) {
   const origin = validatePublicOrigin(publicOrigin);
   for (const value of [ttlMs, maxSessions, maxBytes]) {
     if (!Number.isSafeInteger(value) || value <= 0) throw new Error('Invalid session resource limit.');
@@ -101,25 +101,37 @@ export function createPhotoboothSessions({ publicOrigin, ttlMs = 15 * 60_000, ma
 
     async capture(id, payload, { signal } = {}) {
       const session = find(id);
-      if (!record(payload, ['image', 'capture_id']) || typeof payload.image !== 'string' ||
+      if (!record(payload, ['image', 'image_url', 'capture_id']) ||
+          (typeof payload.image === 'string') === (typeof payload.image_url === 'string') ||
+          (payload.image !== undefined && typeof payload.image !== 'string') ||
+          (payload.image_url !== undefined && typeof payload.image_url !== 'string') ||
           (payload.capture_id !== undefined && (typeof payload.capture_id !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(payload.capture_id)))) {
-        throw new ImageError(400, 'INVALID_INPUT', 'Provide image base64 and an optional capture_id.');
+        throw new ImageError(400, 'INVALID_INPUT', 'Provide exactly one image or image_url and an optional capture_id.');
       }
       if (session.busy) throw new ImageError(409, 'SESSION_BUSY', 'Another capture is being processed.');
-      const image = decodeBase64(payload.image);
-      const hash = createHash('sha256').update(image).digest('hex');
-      const key = payload.capture_id === undefined ? 'image:' + hash : 'capture:' + payload.capture_id;
-      const previous = session.captures.get(key);
-      if (previous) {
-        if (previous.hash !== hash) throw new ImageError(409, 'IDEMPOTENCY_CONFLICT', 'The capture_id was already used for a different image.');
-        return { ...previous.result, duplicate: true };
-      }
-      if (session.received === 4) throw new ImageError(409, 'SESSION_COMPLETE', 'Create a new session for another frame.');
-      // A rejected upload cannot evict an existing user's photos.
-      if (storedBytes + image.length > maxBytes) throw new ImageError(503, 'SESSION_MEMORY_LIMIT', 'The session storage limit has been reached.');
       session.busy = true;
       try {
         signal?.throwIfAborted();
+        const sourceHash = typeof payload.image_url === 'string'
+          ? createHash('sha256').update(payload.image_url).digest('hex') : null;
+        if (sourceHash) {
+          const cachedKey = payload.capture_id === undefined ? 'url:' + sourceHash : 'capture:' + payload.capture_id;
+          const cached = session.captures.get(cachedKey);
+          if (cached && cached.sourceHash === sourceHash) return { ...cached.result, duplicate: true };
+          if (session.received === 4) throw new ImageError(409, 'SESSION_COMPLETE', 'Create a new session for another frame.');
+          if (typeof loadImageUrl !== 'function') throw new ImageError(400, 'IMAGE_URL_NOT_ALLOWED', 'Image URL sources are not configured.');
+        }
+        const image = sourceHash ? await loadImageUrl(payload.image_url, { signal }) : decodeBase64(payload.image);
+        signal?.throwIfAborted();
+        const hash = createHash('sha256').update(image).digest('hex');
+        const key = payload.capture_id === undefined ? 'image:' + hash : 'capture:' + payload.capture_id;
+        const previous = session.captures.get(key);
+        if (previous) {
+          if (previous.hash !== hash) throw new ImageError(409, 'IDEMPOTENCY_CONFLICT', 'The capture_id was already used for a different image.');
+          return { ...previous.result, duplicate: true };
+        }
+        if (session.received === 4) throw new ImageError(409, 'SESSION_COMPLETE', 'Create a new session for another frame.');
+        if (storedBytes + image.length > maxBytes) throw new ImageError(503, 'SESSION_MEMORY_LIMIT', 'The session storage limit has been reached.');
         const received = session.received + 1;
         let output;
         if (received < 4) {
@@ -155,7 +167,9 @@ export function createPhotoboothSessions({ publicOrigin, ttlMs = 15 * 60_000, ma
         if (received < 4) { session.photos.push(image); session.photoBytes += image.length; }
         else { session.photos = []; session.photoBytes = 0; }
         const result = { ...snapshot(session), duplicate: false };
-        session.captures.set(key, { hash, result });
+        const capture = { hash, result, sourceHash };
+        session.captures.set(key, capture);
+        if (sourceHash && payload.capture_id === undefined) session.captures.set('url:' + sourceHash, capture);
         return result;
       } finally { session.busy = false; prune(); }
     },

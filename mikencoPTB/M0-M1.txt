@@ -1,5 +1,33 @@
 Photobooth MKC — M0 + M1
 
+## Kết nối URL ảnh — M2/M1 build 15 (06/12/2026, UTC+7)
+
+Trạng thái hiện tại: UI build13 chọn/chụp được; log người dùng có POST
+/generateFilteredImage với data.filter_id, data.image_url, data.prompt và
+response401. Chưa có filter gốc tạo ảnh thành công hoặc mẫu response thành công.
+Log cũ chỉ có tên/kiểu field, không chứng minh host/giá trị URL hay nguyên nhân401.
+Xem evidence/20261206-native-url-401.json. Các phần build14 trở xuống là lịch sử.
+
+M2 mới nhận image_url qua backend của chủ dự án, có trang setup token cục bộ
+http://mkc-ptb-setup.invalid/ và profile trả URL ảnh thật dạng candidate thử nghiệm.
+CHƯA xác minh response candidate hoặc setup trên iPhone. Giữ main UI build13.
+Không cần chờ filter gốc thành công để thử API ghép ảnh của chính dự án.
+
+Thứ tự: Render Manual Deploy > Deploy latest commit trên nhánh feature;
+/healthz phải có build20261206_m0_m1_15; thay M2 build15; mở trang setup khi
+Shadowrocket bật rồi nhập IMAGE_API_TOKEN từ Render (không gửi chat/Git).
+Chụp thử Noel một ảnh; nếu lỗi lấy [MKC-PTB-BRIDGE] để phân biệt cấu hình/token,
+tải nguồn ảnh và profile trả ảnh. Hướng dẫn, giới hạn và rollback: BACKEND.txt.
+
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_15
+M1 build15 tùy chọn: source_class/native_bearer_present chỉ là nhãn/boolean,
+mkc_template_match báo field khớp Noel mà không ghi giá trị. Không log URL/token.
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_image_debug.module?v=20261206_m0_m1_15
+
+Kiểm thử local PASS65/65; cú pháp21/21. Bốn ảnh URL ghép đúng ô, retry không tăng
+tiến độ, đóng preview không xóa phiên, tải URL có allowlist/DNS/size/timeout,
+form setup không gọi mạng/hiển thị token. Không có ảnh/token thật trong test.
+
 ## Thu metadata lỗi xử lý ảnh — M1 build 14 (06/12/2026, UTC+7)
 
 Người dùng xác nhận đã chọn và chụp được sau bản UI build 13; app bắt đầu hiển thị

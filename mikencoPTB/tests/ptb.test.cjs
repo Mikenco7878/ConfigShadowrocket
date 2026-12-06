@@ -359,9 +359,10 @@ test('M1 identifies image transport and nested carrier fields without logging va
     inputImage: 'data:image/jpeg;base64,SECRET_JPEG', output_image: '/9j/SECRET_JPEG',
     imageData: 'UklGRSECRET_WEBP', token: { image: 'SECRET_CREDENTIAL' } } });
   const value = summary(probe(body).logs);
-  assert.equal(value.build, '20261206_m0_m1_14');
+  assert.equal(value.build, '20261206_m0_m1_15');
   assert.equal(value.mkc_template_in_allowed_fields, true);
   const fields = Object.fromEntries(value.fields.map(field => [field.name, field]));
+  assert.equal(fields['data.filter_id'].mkc_template_match, true);
   assert.equal(fields['data.image.base64'].transport, 'png_base64_hint');
   assert.equal(fields['data.image.url'].transport, 'https_url');
   assert.equal(fields['data.inputImage'].transport, 'image_data_url');
@@ -386,6 +387,23 @@ test('M1 only reports the persisted bridge setting state and never writes or rev
     assert(!logs.join('').includes('SECRET'));
   }
   assert.equal(summary(probe('{}').logs).persisted_bridge_config, 'unavailable');
+});
+
+test('M1 reports only fixed source classes and authorization presence for observed image_url requests', () => {
+  for (const [url, expected] of [['https://firebasestorage.googleapis.com/v0/b/private?token=SECRET', 'firebase_storage'],
+    ['https://storage.googleapis.com/private?sig=SECRET', 'google_storage'],
+    ['https://firebasestorage.googleapis.com.evil/private', 'other_http_origin'],
+    ['https://firebasestorage.googleapis.com@evil/private', 'other_http_origin']]) {
+    const value = summary(probe(JSON.stringify({ data: { image_url: url, filter_id: id } })).logs);
+    assert.equal(value.fields.find(field => field.name === 'data.image_url').source_class, expected);
+    assert.equal(value.request_host_class, 'locket_api');
+    assert.equal(value.native_bearer_present, false);
+    assert(!JSON.stringify(value).includes('SECRET'));
+    assert(!JSON.stringify(value).includes('private?'));
+  }
+  const result = probe('{}', 'application/json', { headers: { 'Content-Type': 'application/json', Authorization: 'Bearer SECRET_NATIVE' } });
+  assert.equal(summary(result.logs).native_bearer_present, true);
+  assert(!result.logs.join('').includes('SECRET_NATIVE'));
 });
 
 test('M1 handles photo envelopes above 2 MiB and allowlists error labels without exporting messages', () => {
@@ -493,6 +511,12 @@ test('module regexes match only intended hosts/paths; attributes and local scrip
         }
         assert(line.includes('max-size=8388608'));
         assert(line.includes('timeout=60'));
+      }
+      if (name === 'mkc_ptb_setup') {
+        for (const url of ['http://mkc-ptb-setup.invalid', 'http://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid/save']) assert(regex.test(url));
+        for (const url of ['https://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid.evil/', 'http://mkc-ptb-setup.invalid/save?x=1']) assert(!regex.test(url));
+        assert(line.includes('max-size=8192'));
+        assert(text.includes('mkc-ptb-setup.invalid = 198.18.0.1'));
       }
     }
   }

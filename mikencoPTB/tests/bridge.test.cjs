@@ -163,3 +163,63 @@ test('bridge and real backend complete four captures, replay the fourth and star
   assert.equal(preview.headers.get('content-type'), 'image/png');
   assert.equal((await sharp(Buffer.from(await preview.arrayBuffer())).metadata()).width, 1254);
 });
+
+test('observed URL request fields route four photos through the real backend with no native credentials', async t => {
+  const { createImageServer } = await import('../../fix/image-backend/server.mjs');
+  const sharp = require('../../fix/image-backend/node_modules/sharp');
+  const images = await Promise.all(['red', 'green', 'blue', 'yellow'].map(background =>
+    sharp({ create: { width: 32, height: 32, channels: 3, background } }).png().toBuffer()));
+  const server = createImageServer({ token: profile.backend_token, publicOrigin: origin,
+    imageLoader: async url => images[Number(new URL(url).searchParams.get('slot'))] });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeIdleConnections(); }));
+  const local = 'http://127.0.0.1:' + server.address().port;
+  const values = new Map();
+  const config = { ...profile, filter_path: ['data', 'filter_id'], image_path: ['data', 'image_url'], allow_image_url: true };
+  let final;
+  const calls = [];
+  const post = (options, callback) => {
+    calls.push(options);
+    fetch(local + new URL(options.url).pathname, { method: 'POST', headers: options.headers, body: options.body })
+      .then(async response => callback(null, { status: response.status }, await response.text())).catch(error => callback(error));
+  };
+  for (let index = 0; index < 4; index++) {
+    const input = request();
+    input.body = JSON.stringify({ data: { filter_id: id, image_url: 'https://images.example.test/photo?slot=' + index,
+      prompt: id, private_metadata: { token: 'PRIVATE_NATIVE_TOKEN' } } });
+    const result = execute({ values, config, input, post });
+    await result.done;
+    assert.equal(result.results[0].response.status, 200);
+    final = JSON.parse(result.results[0].response.body);
+    assert.equal(final.result.count, index + 1);
+  }
+  const png = await fetch(local + new URL(final.result.imageUrl).pathname);
+  assert.equal((await sharp(Buffer.from(await png.arrayBuffer())).metadata()).width, 1254);
+  for (const call of calls.filter(call => call.url.endsWith('/photos'))) {
+    assert.deepEqual(Object.keys(JSON.parse(call.body)), ['image_url']);
+    assert(!JSON.stringify(call).includes('PRIVATE_NATIVE_TOKEN'));
+    assert.equal(call.headers.Authorization, 'Bearer ' + profile.backend_token);
+  }
+});
+
+test('a backend 401 is labeled separately and never rewritten as a successful image', async () => {
+  const result = execute({ post: (options, callback) => callback(null, { status: 401 }, JSON.stringify({
+    error: { code: 'UNAUTHORIZED', message: 'PRIVATE_SERVER_MESSAGE' }
+  })) });
+  await result.done;
+  assert.equal(result.results[0].response.status, 503);
+  const label = JSON.parse(result.logs[0].slice('[MKC-PTB-BRIDGE] '.length));
+  assert.equal(label.backend_http_status, 401);
+  assert.equal(label.backend_error_code, 'UNAUTHORIZED');
+  assert(!result.logs.join('').includes('PRIVATE'));
+});
+
+test('an observed unconfigured MKC capture stops locally instead of reaching the native generator', async () => {
+  const input = request();
+  input.body = JSON.stringify({ data: { filter_id: id, image_url: 'https://images.example.test/photo' } });
+  const result = execute({ input, config: null });
+  await result.done;
+  assert.equal(result.results[0].response.status, 503);
+  assert.equal(result.calls.length, 0);
+  assert.equal(JSON.parse(result.logs[0].slice('[MKC-PTB-BRIDGE] '.length)).state, 'configuration_missing');
+});

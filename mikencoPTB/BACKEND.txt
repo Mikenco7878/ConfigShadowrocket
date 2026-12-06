@@ -1,139 +1,151 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-Trạng thái build 12
+Trạng thái build 15 — 06/12/2026 (UTC+7)
 
-Người dùng xác nhận item Noel 4 ảnh và thumbnail đã hiện trong Locket (build 11).
-Đợt này chuẩn bị code và push Git trước; người dùng cấu hình Render ở bước sau.
-Backend có API nhận từng ảnh, ảnh xác nhận 1/4–3/4 và PNG ghép sau ảnh thứ tư.
-Backend đã triển khai tại https://mkc-photobooth.onrender.com; health check được
-kiểm tra trực tiếp trả 200/ok. Schema ảnh Locket và cấu hình M2 vẫn chưa xác minh.
-Main module mkc.sgmodule build 13 đã được người dùng xác nhận chọn/chụp được;
-app sau đó báo thử lại sau ít phút. M1 build 14 dùng thu metadata lỗi này.
+UI build13 đã được người dùng xác nhận chọn/chụp được. Log mới xác nhận POST
+/generateFilteredImage có data.filter_id, data.image_url, data.prompt; response
+HTTP401 chứa error.message/error.status. Log không có build/host, giá trị field
+hoặc schema thành công. Không kết luận nguyên nhân401 hay origin ảnh từ log này.
+Người dùng chưa tạo thành công filter gốc. Evidence: evidence/20261206-native-url-401.json.
 
-Chạy và triển khai
+Bản mới nhận URL ảnh qua backend của chủ dự án, giữ phiên bốn ảnh và trả PNG
+thật. Profile trả ảnh là compatibility candidate, CHƯA xác minh trên iPhone.
+M1 chỉ thu metadata; muốn chuyển ảnh phải cài M2 và cấu hình token riêng.
 
-Runtime nằm trọn trong fix/image-backend, dùng lại bộ ghép khung christmas-4.
-Không cần OpenAI/AI để ghép ảnh. Không thêm dependency ngoài sharp đã có.
+Các bước thử trên Render và iPhone
 
-Local:
-  cd fix/image-backend
-  npm ci
-  npm test
-  npm start
+1. Render service mkc-photobooth: kiểm tra branch feat/mikenco-ptb-mvp, vào
+   Deploys > Manual Deploy > Deploy latest commit. Auto deploy trong Blueprint
+   đang tắt; code được push Git chưa đồng nghĩa backend đã cập nhật.
+   Mở https://mkc-photobooth.onrender.com/healthz; bản mới phải có:
+   {"status":"ok","active":0,"build":"20261206_m0_m1_15"}
+   active có thể khác0 khi đang xử lý. Nếu service ngủ, mở health trước khi chụp.
 
-Giữ IMAGE_API_TOKEN trong .env.photobooth local hoặc biến môi trường server.
-Thêm IMAGE_PUBLIC_ORIGIN bằng origin HTTPS của bạn để bật API phiên chụp.
-HTTP loopback/LAN chỉ dùng phát triển. Không suy origin từ Host header của request.
+2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build15,
+   tải lại script, tắt các bản M2 trùng. Giữ HTTPS Decryption/MITM cho đúng hai
+   host Locket trong module; không cần MITM host Render hoặc trang setup HTTP.
+   Tắt remoteLK.module/update.module nếu đang bật: chúng có rewrite cùng
+   generateFilteredImage sang backend khác. Tắt locketest.module khi thử M2
+   để tránh request hook trùng. Không cần sửa hoặc xóa các file đó.
+   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_15
 
-Render Blueprint: render.yaml ở gốc repo, nhánh feat/mikenco-ptb-mvp.
-Các giá trị đã khai báo:
-- Root Directory: fix/image-backend.
-- Runtime: Node; NODE_VERSION=24.18.0.
-- Build Command: npm ci --omit=dev.
-- Start Command: npm start.
-- Health Check: /healthz.
-- IMAGE_HOST=0.0.0.0; PORT do Render cung cấp.
-- IMAGE_API_TOKEN: Render tạo ngẫu nhiên; không có token thật trong repo.
-- Origin ảnh tự lấy RENDER_EXTERNAL_URL. Có thể đặt IMAGE_PUBLIC_ORIGIN nếu dùng
-  domain riêng. Origin phải không có path/query/user/password.
-- Auto deploy tắt; dùng deploy thủ công để tránh làm mất phiên đang chụp.
+3. Khi Shadowrocket đang bật, nhập chính xác vào Safari:
+   http://mkc-ptb-setup.invalid/
+   Đây là trang ảo do script trả ngay trong Shadowrocket, không phải website
+   trên Internet. Rule/Host chỉ cho tên .invalid này; 198.18.0.1 là ánh xạ cục bộ,
+   không phải backend. Chưa xác minh trang setup này trên thiết bị.
+   Copy IMAGE_API_TOKEN từ Environment của Render vào ô mật khẩu rồi bấm Lưu.
+   Token chỉ ghi vào $persistentStore; form không gọi mạng hoặc log/hiển thị lại
+   giá trị. Không gửi token vào chat/Git, không dùng token Locket thay thế.
+   Lưu cấu hình sẽ bắt đầu phiên mới. Nonce form có hạn mười phút.
 
-Cấu hình thủ công New > Web Service cũng dùng các giá trị trên. Sau triển khai,
-GET /healthz trả {"status":"ok",...}. Giữ token ở phía người quản trị; không gửi
-token hoặc ảnh chụp thật lên Git hoặc trong log. Chưa gọi Render production ở đợt này.
+4. Locket > Photobooth MKC > Noel 4 ảnh, chụp một lần. Nếu profile tương thích,
+   preview hiện xác nhận1/4; bấm X có sẵn để về camera rồi chụp tiếp. Ảnh thứ tư
+   trả PNG ghép khung. Đây là tiêu chí kiểm thử, chưa phải kết quả đã xác nhận.
+   Cần chọn lại Noel nếu client tự bỏ filter khi đóng preview.
 
-Tài liệu Render dùng để đối chiếu cấu hình:
-https://render.com/docs/blueprint-spec
-https://render.com/docs/environment-variables
-https://render.com/docs/web-services
+5. Nếu lỗi, gửi dòng runtime [MKC-PTB-BRIDGE], không gửi body/token/URL ảnh:
+   configuration_missing: kiểm tra setup và tải script.
+   backend_http_status=401, backend_error_code=UNAUTHORIZED: token MKC sai.
+   IMAGE_URL_NOT_ALLOWED: nguồn chưa được cho phép; dùng M1 để phân loại.
+   IMAGE_DOWNLOAD_FAILED/TIMEOUT: nguồn không tải được hoặc hết thời gian.
+   state=captured, received=1 nhưng app không hiện ảnh: kiểm tra profile response
+   hoặc client tải preview. Backend nhận ảnh không chứng minh schema phù hợp.
 
-Hợp đồng API của backend MKC (không phải schema API Locket)
+M1 build15 tùy chọn:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_image_debug.module?v=20261206_m0_m1_15
+source_class chỉ là firebase_storage/google_storage/other_http_origin,
+native_bearer_present chỉ là boolean, mkc_template_match chỉ báo field khớp ID
+Noel đã biết. Không log header value, host/bucket/path/token/URL ảnh hoặc prompt.
+Tắt M1 sau khi lấy log. Body vượt8 MiB có thể không được hook.
 
-Mọi thao tác phiên cần Authorization: Bearer <IMAGE_API_TOKEN>.
-Request POST dùng Content-Type: application/json.
+Runtime và cấu hình nguồn ảnh
 
-1. POST /v1/photobooth/sessions
-   Body: {"template_id":"mkc_ptb_noel_4"}
-   Trả 201 với session_id ngẫu nhiên, received=0, next_slot=1, expires_at.
+Runtime trong fix/image-backend dùng sharp/renderer christmas-4 sẵn có, không
+cần dịch vụ AI để ghép khung. Local: npm ci, npm test, npm start.
+IMAGE_API_TOKEN: 32–128 ký tự base64/base64url, giữ trong env server hoặc
+.env.photobooth local đã ignore. IMAGE_PUBLIC_ORIGIN: origin HTTPS công khai;
+Render có thể dùng RENDER_EXTERNAL_URL. Không suy origin từ Host request.
+Render: root fix/image-backend, Node24.18.0, build npm ci --omit=dev,
+start npm start, IMAGE_HOST=0.0.0.0, PORT do Render cấp, health /healthz.
+render.yaml không thay đổi ở build15; deploy runtime mới bằng tay.
 
-2. POST /v1/photobooth/sessions/<session_id>/photos
-   Body: {"image":"<PNG/JPEG/WebP base64 hoặc data URL>"}
-   Có thể thêm capture_id (8–128 ký tự chữ/số/_/-), giữ nguyên khi retry cùng ảnh.
-   Nếu không có capture_id, server dùng hash nội dung để chống tính trùng do retry.
-   Nếu muốn chủ động chụp hai ảnh có bytes giống hệt nhau, phải dùng capture_id khác.
-   Không nhận URL ảnh hoặc chuyển tiếp token/Authorization của Locket.
+Nếu IMAGE_SOURCE_ORIGINS chưa đặt, runtime chỉ cho phép chính xác:
+  https://firebasestorage.googleapis.com
+  https://storage.googleapis.com
+Đây là mặc định tương thích Firebase, KHÔNG phải host đã quan sát trên máy.
+Ghi đè bằng CSV các origin HTTPS cụ thể đã xác minh; đặt rỗng để tắt tải URL.
+Không wildcard/HTTP/IP/origin có path/query. Downloader kiểm tra DNS public
+IPv4 và pin địa chỉ đã kiểm tra, giữ xác minh TLS, không theo redirect, chỉ
+PNG/JPEG/WebP tối đa5 MiB, hạn tải15s. Không chuyển Authorization/Cookie Locket;
+chỉ tải URL đã có quyền truy cập. Không log URL ký số khi gặp lỗi tải ảnh.
 
-   Trả 200:
-   {session_id, template_id, status, received, total:4, next_slot,
-    preview_url, expires_at, duplicate}
-   Ảnh 1–3: preview_url là PNG "ĐÃ NHẬN ẢNH n/4 — Bấm X để chụp ảnh tiếp theo".
-   Ảnh 4: status=complete, next_slot=null, preview_url là ảnh ghép Noel 1254×1254.
-   Thứ tự: trái trên → phải trên → trái dưới → phải dưới.
+Hợp đồng API MKC (không phải schema Locket)
 
-3. GET /v1/photobooth/sessions/<session_id>
-   Đọc tiến độ. Đóng preview bằng X không gọi DELETE và không làm mất ảnh đã nhận.
+Thao tác phiên cần Authorization: Bearer <IMAGE_API_TOKEN> và POST JSON.
+POST /v1/photobooth/sessions: {"template_id":"mkc_ptb_noel_4"}.
+  Trả201 với session_id, received=0, next_slot=1, expires_at.
+POST /v1/photobooth/sessions/<session_id>/photos:
+  Chính xác một trong {"image":"<base64/data URL>"} hoặc {"image_url":"<HTTPS URL>"}.
+  Tùy chọn capture_id 8–128 ký tự chữ/số/_/-, giữ nguyên khi retry cùng ảnh.
+  Mặc định chống trùng bằng hash nội dung; URL đã nhận được hash và lưu receipt
+  để retry không phải tải lại. Không giữ URL gốc trong session. Hai ảnh có bytes
+  giống hệt muốn tính hai lần phải dùng capture_id khác nhau.
+  Trả {session_id,template_id,status,received,total:4,next_slot,preview_url,
+  expires_at,duplicate}. Ảnh1–3 trả PNG xác nhận n/4; ảnh4 trả khung1254×1254.
+  Thứ tự ô: trái trên → phải trên → trái dưới → phải dưới.
+GET /v1/photobooth/sessions/<session_id>: đọc tiến độ.
+DELETE /v1/photobooth/sessions/<session_id>: hủy phiên, không gắn với thao tác X.
+GET/HEAD /v1/photobooth/images/<ticket>.png: ticket256 bit cấp quyền đọc tạm thời,
+  không cần auth header để app tải preview; hết hạn cùng phiên.
+POST /v1/process-image cũ nhận đủ bốn ảnh vẫn giữ nguyên.
 
-4. DELETE /v1/photobooth/sessions/<session_id>
-   Hủy phiên và xóa ảnh/preview của phiên. Không gắn thao tác này vào X.
+Phiên nằm trong RAM15 phút, tối đa16 phiên/64 MiB; ảnh5 MiB/24 MP, JSON10 MiB,
+mỗi lần một upload/render. Ảnh gốc giải phóng sau ghép. Deploy/restart/sleep có
+thể mất phiên. MVP một instance, chưa có lưu trữ bền vững/hạn mức nhiều khách.
 
-5. GET hoặc HEAD /v1/photobooth/images/<ticket>.png
-   Ticket ngẫu nhiên 256 bit là quyền đọc tạm thời, không cần header Authorization
-   để app tải ảnh preview. URL này riêng tư; hết hạn cùng phiên sau 15 phút.
+Bridge và profile thử nghiệm
 
-API cũ POST /v1/process-image nhận đủ bốn ảnh vẫn giữ nguyên.
-Giới hạn: ảnh 5 MiB/24 MP; JSON 10 MiB; tối đa 16 phiên, 64 MiB dữ liệu lưu tạm;
-một upload/render mỗi lần. Phiên chỉ nằm trong RAM, hết hạn sau 15 phút, không
-lưu ảnh vào repo/ổ đĩa. Render restart/deploy/sleep có thể làm mất phiên: đây là
-bản thử một instance, chưa phải lưu trữ bền vững hay quản lý tài khoản nhiều khách.
+M2 chỉ hook POST generateFilteredImage/applyFilter trên hai host khai báo,
+JSON Locket có filter khớp mkc_ptb_noel_4. Filter khác giữ nguyên.
+Setup lưu MKC_PTB_BACKEND_CONFIG_V1: backend_origin cố định của chủ dự án,
+backend_token riêng, filter_path=[data,filter_id], image_path=[data,image_url],
+allow_image_url=true, response_template={result:{...}}. Có thể dùng argument
+private encodeURIComponent(JSON.stringify(config)) để thay profile thủ công.
+Candidate có năm alias URL outputUrl/output_url/imageUrl/image_url/url trong
+result và result.data, cùng result.status=200. URL đều trỏ PNG thật vừa tạo.
+Envelope result theo giao thức Firebase callable; alias là thử tương thích
+tham khảo public helper, KHÔNG chứng minh schema Locket này. Trạng thái profile:
+compatibility-candidate-not-device-verified. Placeholder $MKC_PREVIEW_URL được
+thay URL PNG; profile thủ công hỗ trợ $MKC_RECEIVED/$MKC_TOTAL. Không giả quyền
+thuê bao, xác thực hoặc lượt AI.
+MKC chưa cấu hình trả lỗi cục bộ thay vì gửi tiếp ảnh đó cho native generator.
+Sau chọn Noel, backend lỗi trả503; không biến lỗi401 thành ảnh thành công.
+M2 lưu session_id riêng; X không xóa phiên, ảnh mới tiếp tục ô kế. Retry ảnh4
+trả cùng ảnh ghép; ảnh mới sau complete mở phiên khác. Timeout: tạo phiên10s,
+capture35s, watchdog55s, module60s.
 
-Cầu nối Shadowrocket
-
-modules/ptb_backend.module là module M2 riêng, dùng cùng mkc.sgmodule.
-Scope chỉ generateFilteredImage/applyFilter trên hai host đã khai báo MITM.
-Script chỉ xử lý khi field filter đã xác minh khớp mkc_ptb_noel_4. Filter khác
-giữ nguyên. Không đổi RevenueCat, Gold, caption, hoặc hook gửi moment.
-
-M2 cần cấu hình PRIVATE trong $persistentStore key MKC_PTB_BACKEND_CONFIG_V1,
-hoặc argument là encodeURIComponent(JSON.stringify(config)). Không có profile
-native mặc định trong code. Các field cấu hình:
-- enabled: true.
-- backend_origin: origin thật của backend sau khi deploy.
-- backend_token: token của backend MKC, không phải token Locket.
-- filter_path, image_path: mảng các tên field đọc từ request thực tế.
-- capture_id_path: tùy chọn, chỉ dùng khi native request thật có ID phù hợp.
-- response_template: envelope thành công đã xác minh trên thiết bị; string đúng
-  "$MKC_PREVIEW_URL" được thay bằng URL preview, "$MKC_RECEIVED" và "$MKC_TOTAL"
-  được thay bằng số. Không đoán result/data/imageUrl trước khi có log/capture.
-
-Các profile trong tests/bridge.test.cjs là fixture giả lập, không phải bằng chứng
-schema Locket. M2 mặc định không chuyển ảnh khi thiếu cấu hình. Sau khi đã chọn
-Noel và gửi đến backend MKC, nếu lỗi thì trả 503, không gửi tiếp ảnh sang dịch vụ
-khác. M2 lưu session_id riêng; mở/đóng preview không xóa phiên. Retry ảnh thứ tư
-trả lại cùng ảnh ghép; ảnh mới sau phiên complete tự tạo phiên khác.
-
-Việc còn cần sau khi Render chạy:
-1. URL backend đã biết: https://mkc-photobooth.onrender.com. Không ghép /healthz
-   vào backend_origin. Token Render cần được cài riêng, không đưa vào Git/chat.
-2. Log runtime [MKC-PTB-M1] build 14 request/response sau khi chụp Noel, hoặc cấu trúc capture
-   đã loại token/ảnh thật. Nội dung file .module không phải log runtime.
-3. Nếu native request chỉ chứa URL ảnh, cần xác minh nguồn và quyền tải ảnh trước
-   khi viết adapter URL. Bản hiện tại chỉ nhận base64/data URL, không tải URL tùy ý.
-4. Cài profile private rồi mới bật M2 để thử thực tế trên iPhone. Chưa xác nhận
-   native preview nhận ảnh, thao tác X giữ filter, hoặc gửi ảnh ghép vào lịch sử.
-
-Rollback
-
-Tắt riêng MKC PTB Backend Bridge (M2) để ngừng chuyển ảnh; UI build 11 giữ nguyên.
-Các ảnh/phiên RAM tự hết hạn. Không cần xóa app, token hoặc cấu hình Locket.
-
-Kiểm thử
+Kiểm thử build15
 
   node --test mikencoPTB/tests/*.test.cjs fix/image-backend/tests/*.test.mjs
 
-Kết quả đợt backend build 12: PASS 48/48, cú pháp PASS 17/17 file. M1 build 14
-được kiểm tra riêng PASS 33/33, cú pháp PASS 3/3 file. Test chỉ dùng ảnh màu tổng hợp,
-credential giả và HTTP loopback. Có test thật cho
-engine ghép, pixel từng ô, API HTTP, retry/concurrency/expiry/render failure,
-Render environment và bridge → backend. Chưa chạy native schema thực tế/Render.
-Đã xem ảnh demo có số 1–4 và ảnh xác nhận 1/4; các ảnh này chỉ nằm ở artifacts/
-local được Git ignore, không sử dụng ảnh người dùng.
+PASS65/65; node --check PASS21/21 file JS/CJS/MJS trong hai thư mục runtime/test.
+Test dùng ảnh màu tổng hợp, credential giả và HTTP loopback: pixel khung/bốn ô,
+retry/concurrency/expiry/lỗi render, bridge URL → backend, auth401, downloader
+DNS/private IP/redirect/MIME/size/cancel, setup không phát tán token, module và
+JSON hỏng/rỗng. Có GET khung PNG công khai của chính repo qua downloader thật;
+không dùng ảnh/token production. Chưa xác minh M2, setup hoặc profile trên
+iPhone; không tuyên bố đã sửa xong401 native.
+
+Rollback
+
+Tắt riêng M2 để ngừng chuyển ảnh; giữ main UI13. Tắt M1 sau debug. Phiên RAM tự
+hết hạn. Rollback code bằng commit trước trên Git/Render; đổi mỗi query v= không
+khôi phục nội dung script nhánh feature.
+
+Tài liệu đối chiếu
+https://render.com/docs/deploys
+https://render.com/docs/blueprint-spec
+https://firebase.google.com/docs/functions/callable-reference
+https://firebase.google.com/docs/storage/web/download-files
+https://github.com/anhtu4n/locketgoldbyanhtu4n/blob/main/locket_pb_req.txt

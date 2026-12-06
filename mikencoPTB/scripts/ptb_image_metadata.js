@@ -1,5 +1,5 @@
 // Shadowrocket M1 probe. No network, storage writes, payload values or traffic changes.
-// Build 14: bounded transport hints, error labels and persisted bridge setting state.
+// Build 15: bounded transport hints, fixed source-host classes and auth presence.
 (function () {
   var MAX_BYTES = 8388608;
   // Unknown/dynamic keys are masked too: a JSON key can itself contain a secret.
@@ -25,6 +25,12 @@
     if (/^UklGR/.test(value)) return "webp_base64_hint";
     if (value.length >= 64 && /^[A-Za-z0-9+/]{64}$/.test(value.slice(0, 64))) return "base64_hint";
     return "other_string";
+  }
+
+  function sourceClass(value) {
+    if (/^https:\/\/firebasestorage\.googleapis\.com(?::443)?\//i.test(value)) return "firebase_storage";
+    if (/^https:\/\/storage\.googleapis\.com(?::443)?\//i.test(value)) return "google_storage";
+    return /^https?:\/\//i.test(value) ? "other_http_origin" : "not_http_url";
   }
 
   function persistedBridgeState() {
@@ -80,8 +86,11 @@
         path += allowed ? key : "<other>";
         var child = item[key];
         var field = { name: path, type: child === null ? "null" : Array.isArray(child) ? "array" : typeof child };
-        if (allowed && child === "mkc_ptb_noel_4") templateSeen = true;
-        if (allowed && IMAGE_FIELDS.test(key) && typeof child === "string") field.transport = transportOf(child);
+        if (allowed && child === "mkc_ptb_noel_4") { templateSeen = true; field.mkc_template_match = true; }
+        if (allowed && IMAGE_FIELDS.test(key) && typeof child === "string") {
+          field.transport = transportOf(child);
+          field.source_class = sourceClass(child);
+        }
         fields.push(field);
         if (allowed && !OPAQUE.test(key)) visit(child, path, depth + 1);
       });
@@ -106,9 +115,11 @@
       body && typeof body.byteLength === "number" && body.byteLength <= MAX_BYTES ? body.byteLength : null;
     var status = response ? /^(?:HTTP\/\d(?:\.\d)?\s+)?([1-5][0-9]{2})(?:\s|$)/.exec(String(response.statusCode || response.status || "")) : null;
     var summary = {
-      build: "20261206_m0_m1_14",
+      build: "20261206_m0_m1_15",
       phase: response ? "response" : "request",
       path: "/" + match[1],
+      request_host_class: request.url.indexOf("https://api.locketcamera.com/") === 0 ? "locket_api" : "locket_cloud_function",
+      native_bearer_present: /^Bearer\s+\S+$/i.test(header(request.headers, "authorization")),
       method: /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(request.method || "") ? request.method : "unknown",
       content_type: contentType,
       declared_bytes: /^[0-9]{1,9}$/.test(declared) ? Number(declared) : null,

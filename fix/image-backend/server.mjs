@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { ImageError, MAX_REQUEST_BYTES, MAX_OUTPUT_BYTES } from './pipeline.mjs';
 import { renderPhotoboothTemplate } from './photobooth-templates.mjs';
 import { createPhotoboothSessions } from './sessions.mjs';
+import { createImageUrlLoader } from './image-url.mjs';
 
 const digest = value => createHash('sha256').update(value).digest();
 const TOKEN_PATTERN = /^[A-Za-z0-9_+/=-]{32,128}$/;
@@ -25,11 +26,13 @@ async function readBody(request, maxBytes) {
   catch { throw new ImageError(400, 'INVALID_JSON', 'Request body must contain valid JSON.'); }
 }
 
-export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sessionOptions } = {}) {
+export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sessionOptions,
+  imageSourceOrigins = [], imageLoader } = {}) {
   if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) throw new Error('IMAGE_API_TOKEN must contain 32-128 base64 or base64url characters.');
   integer(timeoutMs, 45000, 1, 180000);
   const expectedToken = digest(token);
-  const booth = publicOrigin ? createPhotoboothSessions({ ...sessionOptions, publicOrigin }) : null;
+  const loadImageUrl = imageLoader || createImageUrlLoader({ allowedOrigins: imageSourceOrigins });
+  const booth = publicOrigin ? createPhotoboothSessions({ ...sessionOptions, publicOrigin, loadImageUrl }) : null;
   let active = 0;
   const server = http.createServer(async (request, response) => {
     response.setHeader('cache-control', 'no-store');
@@ -45,7 +48,7 @@ export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sess
     response.once('close', () => { if (!response.writableFinished) abort.abort(new Error('Client disconnected.')); });
     try {
       if (request.method === 'GET' && request.url === '/healthz') {
-        send(200, { status: 'ok', active });
+        send(200, { status: 'ok', active, build: '20261206_m0_m1_15' });
         return;
       }
       const sessionRoute = /^\/v1\/photobooth\/sessions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/photos)?$/.exec(request.url || '');
