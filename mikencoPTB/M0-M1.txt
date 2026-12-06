@@ -1,6 +1,53 @@
 Photobooth MKC — M0 + M1
 
-## Bản kiểm thử Shadowrocket — build 10 (06/12/2026, UTC+7)
+## Bản kiểm thử item Noel 4 ảnh — build 11 (06/12/2026, UTC+7)
+
+Người dùng xác nhận nhóm Photobooth MKC 📸 đã hiện sau bản kiểm tra build 10.
+Xem evidence/20261206-build10.json. Đây là xác nhận nhóm, chưa xác nhận item mới.
+Yêu cầu bước này: chỉ thêm item và ảnh khung trước, chưa nối chụp/ghép 4 ảnh.
+
+Build 11 thêm định nghĩa riêng:
+- ID/uid/prompt: mkc_ptb_noel_4.
+- Tên item: Noel 4 ảnh. Nhóm: Photobooth MKC 📸.
+- imageUrl, iconUrl và icon dùng ảnh assets/mkc_ptb_noel_4.thumbnail.png trên
+  GitHub của dự án; đã kiểm tra asset đang public và đúng nội dung local.
+- Cấu trúc catalog lấy từ remote/decoded/Locket_Unlocked.js: ba field
+  remoteFilters, remote_filters, filters. Chưa có bằng chứng client hỗ trợ cấu
+  trúc này. Đây là bản thử đăng ký item, không phải xác nhận đã hoạt động trên iOS.
+- sheet_filters và picker_filters cùng tham chiếu ID mới. Giữ okay_wig làm item
+  native dự phòng trong nhóm MKC, không đổi tên hoặc hành vi của filter native.
+- Merge giữ định nghĩa server/thứ tự/field lạ; chỉ cập nhật metadata của ID MKC.
+  Nếu catalog server có schema khác, giữ nguyên field đó thay vì ép sang array.
+- Không thêm celebrityUid hoặc thay đổi celebrity_filter_config; không mượn
+  định danh người khác và không đổi các tính năng ngoài camera_filter_config.
+
+Ảnh hiện có là thumbnail đục, không có bốn lỗ alpha. Chỉ nối làm ảnh xem trước:
+overlay=false, không đặt overlayImageUrl/overlayImageURL, outputUrl/productUrl=null.
+production_overlay vẫn null. Chưa có API/session chụp ảnh, không gửi ảnh người dùng
+đến backend bên thứ ba. TODO: xác nhận tên/thumbnail item trên Locket, rồi mới làm
+overlay alpha và backend ghép 4 ảnh.
+
+Link cài module build 11:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/mkc.sgmodule?v=20261206_m0_m1_11
+
+Cập nhật module và tải lại script, kiểm tra mô tả Build 11. Giữ HTTPS Decryption,
+chứng chỉ MITM tin cậy và các hostname hiện có. Mở lại Locket → Filter → Photobooth
+MKC 📸, tìm đúng item Noel 4 ảnh và thumbnail Noel. Không coi riêng việc nhóm vẫn
+hiện là item mới đã được chấp nhận. Nếu chỉ thấy filter native thì catalog mới
+vẫn chưa được client nhận; cần xác minh catalog thực tế thay vì kết luận đã nối.
+Rollback nhanh: tắt module MKC để dừng sửa Remote Config. Nếu khôi phục code build
+10 từ commit 737aad6, cần khôi phục cả script; URL module cũ vẫn trỏ script ở nhánh
+feature nên chỉ đổi query version không đủ để quay lại code cũ.
+
+Kiểm tra local:
+  node --check mikencoPTB/scripts/forceLocketGold.js
+  node --test mikencoPTB/tests/ptb.test.cjs
+Kết quả: PASS 29/29; cú pháp PASS 8/8 file; regex URL đúng/sai, merge/idempotence,
+giữ dữ liệu server, JSON hỏng/rỗng và $done một lần đều đã kiểm tra bằng mock.
+Ảnh thumbnail Raw HTTP 200 và khớp byte local. Output ngoài filter không đổi.
+Không có kết quả kiểm thử item build 11 trên iPhone tại thời điểm chuẩn bị.
+
+## Lịch sử bản kiểm thử nhóm — build 10 (06/12/2026, UTC+7)
 
 Người dùng xác nhận các nhóm cũ hiện, chỉ thiếu Photobooth MKC 📸 sau khi được
 gửi build 09. Bản đó chỉ thêm ID mkc_ptb_noel_4 mà chưa có định nghĩa filter để

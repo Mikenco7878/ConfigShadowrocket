@@ -1,7 +1,33 @@
 // Locket Remote Config
-// Updated: 18:14:08 06/12/2026 (UTC+7) - build 10, native filter placeholder for the MKC group.
+// Updated: 18:30:26 06/12/2026 (UTC+7) - build 11, Noel 4 anh catalog candidate and thumbnail.
 (function () {
 var result = {};
+var noelThumbnailUrl = "https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/assets/mkc_ptb_noel_4.thumbnail.png?v=20261206_m0_m1_11";
+// Catalog shape comes from remote/decoded/Locket_Unlocked.js; device support is unverified.
+var noelFrame = {
+  uid: "mkc_ptb_noel_4",
+  id: "mkc_ptb_noel_4",
+  name: "Noel 4 ảnh",
+  category: "Photobooth MKC 📸",
+  prompt: "mkc_ptb_noel_4",
+  style: "cutout",
+  type: "normal",
+  filterType: "cutout",
+  // The opaque thumbnail is not a production alpha overlay.
+  overlay: false,
+  imageUrl: noelThumbnailUrl,
+  iconUrl: noelThumbnailUrl,
+  tintColor: "#D90429",
+  colors: ["#D90429", "#2B9348"],
+  captureButtonColors: ["#D90429", "#2B9348"],
+  icon: { url: noelThumbnailUrl, iconUrl: noelThumbnailUrl, remoteImage: noelThumbnailUrl, sfSymbol: "square.grid.2x2", emoji: "🎄" },
+  outputUrl: null,
+  productUrl: null,
+  textColor: "#FFFFFF",
+  referenceImages: [],
+  requires_gold: false,
+  allowsTryFilter: true
+};
 
 function mergeCameraFilterConfig(originalText, configuredText) {
   var configured = JSON.parse(configuredText);
@@ -19,6 +45,24 @@ function mergeCameraFilterConfig(originalText, configuredText) {
       }))) return originalText;
   // Preserve server definitions and order; append only missing declared IDs/groups.
   var merged = Object.assign({}, original, configured);
+  // Match the three catalog spellings used in remote; preserve unknown server schemas.
+  ["remoteFilters", "remote_filters", "filters"].forEach(function (key) {
+    if (original[key] === undefined) return;
+    if (!Array.isArray(original[key]) || !original[key].every(function (item) {
+      return item && typeof item === "object" && !Array.isArray(item) &&
+        (typeof item.id === "string" || typeof item.uid === "string");
+    })) {
+      merged[key] = original[key];
+      return;
+    }
+    var definitions = original[key].slice();
+    configured[key].forEach(function (definition) {
+      var index = definitions.findIndex(function (item) { return item.id === definition.id || item.uid === definition.uid; });
+      if (index === -1) definitions.push(definition);
+      else definitions[index] = Object.assign({}, definitions[index], definition);
+    });
+    merged[key] = definitions;
+  });
   var picker = original.picker_filters ? original.picker_filters.slice() : [];
   configured.picker_filters.forEach(function (id) { if (picker.indexOf(id) === -1) picker.push(id); });
   var groups = original.sheet_filters ? original.sheet_filters.map(function (group) {
@@ -84,15 +128,17 @@ try {
     camera: JSON.stringify({ gold_max_duration: 30.0, goldMaxDuration: 30.0, max_duration: 30.0, maxDuration: 30.0, ultra_wide: true, ultraWide: true, volume_button: true, volumeButton: true, flash_button: true, telephoto: true, srgb: true, lanczos: true, quality_mbps: 0.9, qualityMbps: 0.9 }),
     camera_roll: JSON.stringify({ gold_max_duration: 30.0, goldMaxDuration: 30.0, video_max_duration: 30.0, videoMaxDuration: 30.0, max_duration: 30.0, maxDuration: 30.0, trim_max_duration: 30.0, trimMaxDuration: 30.0, camera_roll_max_duration: 30.0, quality_mbps: 0.9, qualityMbps: 0.9, flash_button: true }),
     live_photos: JSON.stringify({ capture: true, viewing: true, catch_up: true, widget_looping_mode: "never" }),
-    // Native placeholder for group visibility only; keep its original name and behavior.
-    // The custom mkc_ptb_noel_4 template is not registered with Locket yet.
+    // Register the named frame candidate; keep the verified native fallback unchanged.
     camera_filter_config: JSON.stringify({
       allows_custom_filters: true,
       show_filter_button: true,
       sheet_enabled: true,
       open_sheet_immediately: true,
+      remoteFilters: [noelFrame],
+      remote_filters: [noelFrame],
+      filters: [noelFrame],
       sheet_filters: [
-        { title: { en: "Photobooth MKC 📸" }, filter_ids: ["okay_wig"] },
+        { title: { en: "Photobooth MKC 📸" }, filter_ids: ["mkc_ptb_noel_4", "okay_wig"] },
         { title: { en: "Goofy (Filters and AI coming soon)" }, filter_ids: ["okay_wig", "influencer", "looks_maxxing", "toothless", "bye_brows"] },
         { title: { en: "Looks" }, filter_ids: ["bowling_ball", "blonde_bleached", "beard", "bob_cut", "buns", "tatted", "mohawk", "braces", "bye_brows"] },
         { title: { en: "Celebrate" }, filter_ids: ["slimed", "princess", "disco_lights", "cash_money", "happy_birthday"] },
@@ -100,7 +146,7 @@ try {
         { title: { en: "Costumes" }, filter_ids: ["wedding", "cowboy_cowgirl", "giraffe", "clown"] },
         { title: { en: "Holidays" }, filter_ids: ["easter_bunney_cutout", "easter_chick_cutout", "bearded", "leprechaun", "lucky_face", "sweet_hearts", "elf_cutout", "santa_cutout", "frosty"] }
       ],
-      picker_filters: ["okay_wig", "influencer", "looks_maxxing", "toothless", "bye_brows", "bowling_ball", "blonde_bleached", "beard", "bob_cut", "buns", "tatted", "mohawk", "braces", "slimed", "princess", "disco_lights", "cash_money", "happy_birthday", "cutesy", "sticker_face", "flower_crown", "love_bug", "wedding", "cowboy_cowgirl", "giraffe", "clown", "easter_bunney_cutout", "easter_chick_cutout", "bearded", "leprechaun", "lucky_face", "sweet_hearts", "elf_cutout", "santa_cutout", "frosty"]
+      picker_filters: ["mkc_ptb_noel_4", "okay_wig", "influencer", "looks_maxxing", "toothless", "bye_brows", "bowling_ball", "blonde_bleached", "beard", "bob_cut", "buns", "tatted", "mohawk", "braces", "slimed", "princess", "disco_lights", "cash_money", "happy_birthday", "cutesy", "sticker_face", "flower_crown", "love_bug", "wedding", "cowboy_cowgirl", "giraffe", "clown", "easter_bunney_cutout", "easter_chick_cutout", "bearded", "leprechaun", "lucky_face", "sweet_hearts", "elf_cutout", "santa_cutout", "frosty"]
     }),
     camera_roll_preview_enabled: "true",
     camera_roll_video_enabled: "true",

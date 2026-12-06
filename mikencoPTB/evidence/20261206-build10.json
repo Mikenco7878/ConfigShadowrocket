@@ -1,0 +1,21 @@
+{
+  "source": "user-reported-ui-observation",
+  "date": "2026-12-06",
+  "timezone": "Asia/Bangkok",
+  "recommended_build": "20261206_m0_m1_10",
+  "runtime_build_verified": false,
+  "locket_version": null,
+  "ui": {
+    "photobooth_group_visible": true,
+    "custom_noel_item_visible": null
+  },
+  "confirmed": [
+    "The user confirms the MKC group now appears",
+    "The requested next step is the Noel 4 ảnh item and frame thumbnail only"
+  ],
+  "unverified": [
+    "Whether Locket accepts the custom catalog shape found in remote scripts",
+    "Whether the custom item name and thumbnail appear on the device",
+    "Image capture and composition backend"
+  ]
+}

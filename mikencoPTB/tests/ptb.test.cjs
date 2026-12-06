@@ -47,7 +47,7 @@ test('registration preserves upstream definitions, groups, unknown fields and or
   const original = upstream();
   const { result, logs } = remote({ camera_filter_config: JSON.stringify(original), unrelated: 'keep' });
   const config = configOf(result);
-  assert.deepEqual(config.remote_filters, original.remote_filters);
+  assert.deepEqual(config.remote_filters.slice(0, -1), original.remote_filters);
   assert.deepEqual(config.future_field, original.future_field);
   assert.deepEqual(config.sheet_filters[1], original.sheet_filters[0]);
   assert.equal(config.sheet_filters[2].filter_ids[0], 'new_goofy');
@@ -57,8 +57,8 @@ test('registration preserves upstream definitions, groups, unknown fields and or
   const defaults = configOf(remote({}, 'debug').result);
   for (const oldId of defaults.picker_filters) assert(config.picker_filters.includes(oldId));
   assert.equal(config.picker_filters.filter(value => value === uiFilterId).length, 1);
-  assert.deepEqual(config.sheet_filters.find(group => group.title.en === 'Photobooth MKC 📸'), { title: { en: 'Photobooth MKC 📸' }, filter_ids: [uiFilterId] });
-  assert.equal(config.filters, undefined, 'no invented filter definition');
+  assert.deepEqual(config.sheet_filters.find(group => group.title.en === 'Photobooth MKC 📸'), { title: { en: 'Photobooth MKC 📸' }, filter_ids: [id, uiFilterId] });
+  assert.equal(config.remote_filters.at(-1).id, id);
   assert.equal(JSON.parse(result.body).entries.unrelated, 'keep');
   assert.equal(logs.length, 0);
 });
@@ -75,28 +75,48 @@ test('direct declarations work without an upstream filter config', () => {
     const { result, logs } = remote(entries);
     const configured = configOf(result);
     assert.equal(configured.sheet_filters[0].title.en, groupTitle);
-    assert.deepEqual(configured.sheet_filters[0].filter_ids, [uiFilterId]);
+    assert.deepEqual(configured.sheet_filters[0].filter_ids, [id, uiFilterId]);
     assert(configured.picker_filters.includes(uiFilterId));
-    assert(!configured.picker_filters.includes(id), 'unregistered template is not offered as selectable');
-    assert.equal(configured.filters, undefined);
+    assert(configured.picker_filters.includes(id));
+    assert.equal(configured.filters[0].name, 'Noel 4 ảnh');
     assert.equal(logs.length, 0);
   }
 });
 
-test('MKC keeps a native reference when unknown custom IDs cannot be resolved', () => {
+test('Noel candidate includes its own name and thumbnail, with an unchanged native fallback', () => {
   const configured = configOf(remote({}).result);
   const existingIds = new Set(configured.sheet_filters.slice(1).flatMap(group => group.filter_ids));
   const mkc = configured.sheet_filters[0];
   assert(mkc.filter_ids.length > 0);
-  assert(mkc.filter_ids.every(filterId => existingIds.has(filterId)));
-  assert.equal(configured.picker_filters.length, 35);
-  assert.equal(new Set(configured.picker_filters).size, 35);
-  assert(!configured.picker_filters.includes(id));
+  assert(mkc.filter_ids.some(filterId => existingIds.has(filterId)));
+  assert.equal(configured.picker_filters.length, 36);
+  assert.equal(new Set(configured.picker_filters).size, 36);
+  assert(configured.picker_filters.includes(id));
   const manifest = JSON.parse(read('assets/mkc_ptb_noel_4.template.json'));
-  assert.equal(manifest.registration.ui_placeholder_filter_id, mkc.filter_ids[0]);
+  assert(mkc.filter_ids.includes(manifest.registration.ui_placeholder_filter_id));
+  assert.equal(manifest.registration.catalog_definition_emitted, true);
   assert.equal(manifest.registration.custom_filter_registered, false);
   assert.equal(manifest.registration.backend_connected, false);
   assert.equal(manifest.registration.device_verified, false);
+  for (const key of ['remoteFilters', 'remote_filters', 'filters']) {
+    assert.equal(configured[key].length, 1);
+    const frame = configured[key][0];
+    assert.equal(frame.id, id);
+    assert.equal(frame.uid, id);
+    assert.equal(frame.name, 'Noel 4 ảnh');
+    assert.equal(frame.category, groupTitle);
+    assert.equal(frame.prompt, id);
+    assert.equal(frame.imageUrl, manifest.thumbnail.url);
+    assert.equal(frame.iconUrl, manifest.thumbnail.url);
+    assert.equal(frame.icon.remoteImage, manifest.thumbnail.url);
+    assert.equal(new URL(frame.imageUrl).pathname.split('/').at(-1), manifest.thumbnail.file);
+    assert.equal(frame.overlay, false, 'opaque thumbnail must not be applied as an alpha overlay');
+    assert.equal(frame.overlayImageUrl, undefined);
+    assert.equal(frame.overlayImageURL, undefined);
+    assert.equal(frame.outputUrl, null);
+    assert.equal(frame.productUrl, null);
+    assert(!configured[key].some(filter => filter.id === uiFilterId), 'never rename the native fallback');
+  }
 });
 
 test('incompatible live values are preserved and never used for guessed registration', () => {
@@ -131,37 +151,56 @@ test('MKC group leads the sheet while live groups retain their metadata and orde
   assert.deepEqual(configured.sheet_filters[3], original.sheet_filters[2]);
 });
 
-test('registration preserves unknown upstream fields without inventing catalog aliases', () => {
+test('catalog candidate leaves unrelated upstream fields intact', () => {
   const original = { pickerFilters: ['live'], sheetFilters: [], customCatalog: { keep: true } };
   const configured = configOf(remote({ camera_filter_config: JSON.stringify(original) }).result);
   for (const key of Object.keys(original)) assert.deepEqual(configured[key], original[key]);
   assert(configured.picker_filters.includes(uiFilterId));
-  assert.equal(configured.remoteFilters, undefined);
-  assert.equal(configured.filters, undefined);
+  assert.equal(configured.remoteFilters[0].id, id);
+  assert.equal(configured.filters[0].id, id);
 });
 
-test('native placeholder does not require or modify a remote catalog', () => {
-  for (const value of [undefined, null, 'opaque', [], { server_only: { future: 'keep' } }]) {
+test('catalog merge preserves unsupported server schemas without reinterpreting them', () => {
+  for (const value of [null, 'opaque', { server_only: { future: 'keep' } }, [null], ['legacy'], [{ unknown: 'keep' }]]) {
     const original = upstream();
-    if (value === undefined) delete original.remote_filters;
-    else original.remote_filters = value;
+    original.remote_filters = value;
     const configured = configOf(remote({ camera_filter_config: JSON.stringify(original) }).result);
     assert.deepEqual(configured.remote_filters, original.remote_filters);
-    assert.equal(configured.remoteFilters, undefined);
-    assert.equal(configured.filters, undefined);
+    assert.equal(configured.remoteFilters[0].id, id);
+    assert.equal(configured.filters[0].id, id);
     assert.equal(configured.sheet_filters[0].title.en, 'Photobooth MKC 📸');
-    assert.deepEqual(configured.sheet_filters[0].filter_ids, [uiFilterId]);
+    assert.deepEqual(configured.sheet_filters[0].filter_ids, [id, uiFilterId]);
     assert(configured.picker_filters.includes(uiFilterId));
   }
+});
+
+test('catalog merge preserves native definitions and refreshes only MKC metadata without duplicates', () => {
+  const original = upstream();
+  for (const key of ['remoteFilters', 'remote_filters', 'filters']) {
+    original[key] = [
+      { id: uiFilterId, name: 'Native wig', extra: { keep: true } },
+      { uid: 'native_uid_only', name: 'Native UID filter' },
+      { id, uid: id, name: 'Old MKC name', server_field: { keep: true } }
+    ];
+  }
+  const once = remote({ camera_filter_config: JSON.stringify(original) });
+  const configured = configOf(once.result);
+  for (const key of ['remoteFilters', 'remote_filters', 'filters']) {
+    assert.deepEqual(configured[key].slice(0, 2), original[key].slice(0, 2));
+    assert.equal(configured[key].length, 3);
+    assert.equal(configured[key][2].name, 'Noel 4 ảnh');
+    assert.deepEqual(configured[key][2].server_field, { keep: true });
+  }
+  assert.deepEqual(configOf(remote(JSON.parse(once.result.body).entries).result), configured);
 });
 
 test('base module does not pass removed registration arguments', () => {
   const line = read('modules/mkc.sgmodule').split(/\r?\n/).find(line => line.startsWith('locket_rc ='));
   assert(!line.includes('argument='));
-  assert(line.includes('v=20261206_m0_m1_10'));
+  assert(line.includes('v=20261206_m0_m1_11'));
   const configured = configOf(remote({}).result);
   assert.equal(configured.sheet_filters[0].title.en, groupTitle);
-  assert.equal(configured.filters, undefined);
+  assert.equal(configured.filters[0].name, 'Noel 4 ảnh');
 });
 
 test('empty/malformed RC and wrong identity or endpoint pass through', () => {
@@ -389,7 +428,7 @@ test('offline HAR sanitizer drops unrelated entries, base64 bodies and sensitive
 test('template has four non-overlapping in-canvas slots and a valid PNG thumbnail', () => {
   const template = JSON.parse(read('assets/mkc_ptb_noel_4.template.json'));
   assert.equal(template.template_id, id);
-  assert.equal(template.display_name, 'Photobooth Noel (4 ô)');
+  assert.equal(template.display_name, 'Noel 4 ảnh');
   assert.equal(template.layout.slots.length, 4);
   assert.equal(template.production_overlay, null);
   const png = fs.readFileSync(path.join(base, 'assets', template.thumbnail.file));
