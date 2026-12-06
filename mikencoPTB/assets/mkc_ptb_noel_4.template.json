@@ -3,7 +3,15 @@
   "template_id": "mkc_ptb_noel_4",
   "display_name": "Photobooth Noel (4 ô)",
   "group_name": "Photobooth MKC 📸",
-  "status": "list-reference-emitted-control-visible-photobooth-not-visible",
+  "status": "sheet-and-picker-declared-ui-verification-pending",
+  "registration": {
+    "build": "20261206_m0_m1_09",
+    "kind": "sheet-and-picker-only",
+    "group_field": "sheet_filters",
+    "picker_field": "picker_filters",
+    "backend_connected": false,
+    "device_verified": false
+  },
   "device_observation": {
     "locket_version": "2.74.0",
     "control_group_visible": true,

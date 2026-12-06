@@ -12,6 +12,7 @@ const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 const rcUrl = 'https://firebaseremoteconfig.googleapis.com/v1/projects/locket-4252a/namespaces/firebase:fetch';
 const imageUrl = 'https://api.locketcamera.com/generateFilteredImage';
 const id = 'mkc_ptb_noel_4';
+const groupTitle = 'Photobooth MKC ' + String.fromCodePoint(0x1f4f8);
 
 function run(file, request, response, argument) {
   const results = [], logs = [];
@@ -21,7 +22,7 @@ function run(file, request, response, argument) {
   assert.equal(results.length, 1, '$done must be called exactly once');
   return { result: JSON.parse(JSON.stringify(results[0])), logs };
 }
-function remote(entries, argument = 'ptb-register', request = { url: rcUrl, headers: { 'User-Agent': 'Locket/TEST' } }) {
+function remote(entries, argument = undefined, request = { url: rcUrl, headers: { 'User-Agent': 'Locket/TEST' } }) {
   return run('scripts/forceLocketGold.js', request, { body: JSON.stringify({ entries }) }, argument);
 }
 function configOf(result) { return JSON.parse(JSON.parse(result.body).entries.camera_filter_config); }
@@ -47,9 +48,10 @@ test('registration preserves upstream definitions, groups, unknown fields and or
   const config = configOf(result);
   assert.deepEqual(config.remote_filters, original.remote_filters);
   assert.deepEqual(config.future_field, original.future_field);
-  assert.deepEqual(config.sheet_filters[0], original.sheet_filters[0]);
-  assert.equal(config.sheet_filters[1].filter_ids[0], 'new_goofy');
-  assert(config.sheet_filters[1].filter_ids.includes('okay_wig'));
+  assert.deepEqual(config.sheet_filters[1], original.sheet_filters[0]);
+  assert.equal(config.sheet_filters[2].filter_ids[0], 'new_goofy');
+  assert(config.sheet_filters[2].filter_ids.includes('okay_wig'));
+  assert.equal(config.sheet_filters[0].title.en, 'Photobooth MKC 📸');
   assert(config.picker_filters.includes('server_only'));
   const defaults = configOf(remote({}, 'debug').result);
   for (const oldId of defaults.picker_filters) assert(config.picker_filters.includes(oldId));
@@ -57,27 +59,26 @@ test('registration preserves upstream definitions, groups, unknown fields and or
   assert.deepEqual(config.sheet_filters.find(group => group.title.en === 'Photobooth MKC 📸'), { title: { en: 'Photobooth MKC 📸' }, filter_ids: [id] });
   assert.equal(config.filters, undefined, 'no invented filter definition');
   assert.equal(JSON.parse(result.body).entries.unrelated, 'keep');
-  assert(logs[0].includes('candidate_listed_client_support_unverified'));
+  assert.equal(logs.length, 0);
 });
 
-test('registration is idempotent and observe mode never adds the candidate', () => {
+test('direct group registration is idempotent', () => {
   const once = remote({ camera_filter_config: JSON.stringify(upstream()) });
   const twice = remote(JSON.parse(once.result.body).entries);
   assert.deepEqual(configOf(twice.result), configOf(once.result));
-  assert(!configOf(remote({ camera_filter_config: JSON.stringify(upstream()) }, 'ptb-observe').result).picker_filters.includes(id));
+  assert.equal(configOf(twice.result).picker_filters.filter(value => value === id).length, 1);
 });
 
-test('register in the existing app-observed MKC list schema when live config is absent', () => {
+test('direct declarations work without an upstream filter config', () => {
   for (const entries of [{}, { camera_filter_config: '{}' }]) {
     const { result, logs } = remote(entries);
-    assert(configOf(result).picker_filters.includes(id));
-    const report = JSON.parse(logs[0].slice('[MKC-PTB-RC] '.length));
-    assert.equal(report.registration_schema, 'existing_mkc_lists');
-    assert.equal(report.candidate_in_picker_output, true);
-    assert.equal(report.candidate_in_sheet_output, true);
-    assert.equal(configOf(result).filters, undefined);
+    const configured = configOf(result);
+    assert.equal(configured.sheet_filters[0].title.en, groupTitle);
+    assert.deepEqual(configured.sheet_filters[0].filter_ids, [id]);
+    assert(configured.picker_filters.includes(id));
+    assert.equal(configured.filters, undefined);
+    assert.equal(logs.length, 0);
   }
-  assert(!configOf(remote({}, 'ptb-observe').result).picker_filters.includes(id));
 });
 
 test('incompatible live values are preserved and never used for guessed registration', () => {
@@ -92,60 +93,24 @@ test('incompatible live values are preserved and never used for guessed registra
   }
 });
 
-test('UI control uses an unchanged existing filter and is idempotent', () => {
-  const { result, logs } = remote({}, 'ptb-register-control');
-  const configured = configOf(result);
-  const control = configured.sheet_filters.find(group => group.title.en === 'MKC — Kiểm tra UI');
-  assert.deepEqual(control, { title: { en: 'MKC — Kiểm tra UI' }, filter_ids: ['okay_wig'] });
-  const candidate = configured.sheet_filters.find(group => group.title.en === 'Photobooth MKC 📸');
-  assert.deepEqual(candidate.filter_ids, [id]);
-  assert.equal(configured.filters, undefined);
-  assert(!configured.sheet_filters[0].filter_ids.includes(id));
-  const report = JSON.parse(logs[0].slice('[MKC-PTB-RC] '.length));
-  assert.equal(report.control_group_in_sheet_output, true);
-  assert.equal(report.control_enabled, true);
-  const again = remote(JSON.parse(result.body).entries, 'ptb-register-control');
-  assert.deepEqual(configOf(again.result), configured);
-  assert(!configOf(remote({}).result).sheet_filters.some(group => group.title.en === control.title.en));
-});
-
-test('missing or legacy debug argument cannot silently disable feature registration', () => {
-  for (const argument of [undefined, null, {}, '', '  ', 'debug', ' debug ']) {
-    const { result, logs } = run('scripts/forceLocketGold.js', { url: rcUrl, headers: { 'User-Agent': 'Locket/LOCAL_TEST' } }, { status: 200, body: '{"entries":{}}' }, argument);
-    const config = configOf(result);
-    assert(config.picker_filters.includes(id));
-    assert.equal(config.sheet_filters[0].title.en, 'MKC — Kiểm tra UI');
-    assert.deepEqual(config.sheet_filters[0].filter_ids, ['okay_wig']);
-    const report = JSON.parse(logs.find(line => line.startsWith('[MKC-PTB-RC] ')).slice('[MKC-PTB-RC] '.length));
-    assert.equal(report.argument_source, typeof argument === 'string' && argument.trim() === 'debug' ? 'legacy_debug' : 'default');
-    assert.equal(report.control_group_in_sheet_output, true);
-    assert.equal(report.candidate_in_sheet_output, true);
+test('removed RC arguments no longer select diagnostic or control modes', () => {
+  const expected = configOf(remote({}).result);
+  for (const argument of [undefined, null, {}, '', 'debug', 'ptb-register', 'ptb-register-control', 'ptb-observe']) {
+    const { result, logs } = remote({}, argument);
+    assert.deepEqual(configOf(result), expected);
+    assert.equal(logs.length, 0);
+    assert(!configOf(result).sheet_filters.some(group => group.title.en === 'MKC \u2014 Ki\u1ec3m tra UI'));
   }
 });
 
-test('feature defaults retain endpoint and identity guards and respect observe mode', () => {
-  for (const request of [
-    { url: rcUrl + '/extra', headers: { 'User-Agent': 'Locket/LOCAL_TEST' } },
-    { url: rcUrl.replace('locket-4252a', 'other-project'), headers: { 'User-Agent': 'Locket/LOCAL_TEST' } },
-    { url: rcUrl, headers: { 'User-Agent': 'Other/LOCAL_TEST' } },
-    { url: rcUrl, headers: {} }
-  ]) {
-    assert.deepEqual(run('scripts/forceLocketGold.js', request, { body: '{"entries":{}}' }, undefined).result, {});
-  }
-  const observe = configOf(remote({}, 'ptb-observe').result);
-  assert(!observe.picker_filters.includes(id));
-  assert(!observe.sheet_filters.some(group => group.title.en === 'MKC — Kiểm tra UI'));
-});
-
-test('visible controls lead the sheet while every other live group keeps its fields and relative order', () => {
+test('MKC group leads the sheet while live groups retain their metadata and order', () => {
   const original = upstream();
   original.sheet_filters.push({ title: { en: 'Another live group' }, filter_ids: ['live_more'], keep: { marker: true } });
-  const configured = configOf(remote({ camera_filter_config: JSON.stringify(original) }, 'ptb-register-control').result);
-  assert.equal(configured.sheet_filters[0].title.en, 'MKC — Kiểm tra UI');
-  assert.equal(configured.sheet_filters[1].title.en, 'Photobooth MKC 📸');
-  assert.deepEqual(configured.sheet_filters.slice(2, 5).map(group => group.title), original.sheet_filters.map(group => group.title));
-  assert.deepEqual(configured.sheet_filters[2], original.sheet_filters[0]);
-  assert.deepEqual(configured.sheet_filters[4], original.sheet_filters[2]);
+  const configured = configOf(remote({ camera_filter_config: JSON.stringify(original) }).result);
+  assert.equal(configured.sheet_filters[0].title.en, groupTitle);
+  assert.deepEqual(configured.sheet_filters.slice(1, 4).map(group => group.title), original.sheet_filters.map(group => group.title));
+  assert.deepEqual(configured.sheet_filters[1], original.sheet_filters[0]);
+  assert.deepEqual(configured.sheet_filters[3], original.sheet_filters[2]);
 });
 
 test('registration preserves unknown upstream fields without inventing catalog aliases', () => {
@@ -154,6 +119,30 @@ test('registration preserves unknown upstream fields without inventing catalog a
   for (const key of Object.keys(original)) assert.deepEqual(configured[key], original[key]);
   assert(configured.picker_filters.includes(id));
   assert.equal(configured.remoteFilters, undefined);
+  assert.equal(configured.filters, undefined);
+});
+
+test('sheet registration does not depend on or modify a remote catalog', () => {
+  for (const value of [undefined, null, 'opaque', [], { server_only: { future: 'keep' } }]) {
+    const original = upstream();
+    if (value === undefined) delete original.remote_filters;
+    else original.remote_filters = value;
+    const configured = configOf(remote({ camera_filter_config: JSON.stringify(original) }).result);
+    assert.deepEqual(configured.remote_filters, original.remote_filters);
+    assert.equal(configured.remoteFilters, undefined);
+    assert.equal(configured.filters, undefined);
+    assert.equal(configured.sheet_filters[0].title.en, 'Photobooth MKC 📸');
+    assert.deepEqual(configured.sheet_filters[0].filter_ids, [id]);
+    assert(configured.picker_filters.includes(id));
+  }
+});
+
+test('base module does not pass removed registration arguments', () => {
+  const line = read('modules/mkc.sgmodule').split(/\r?\n/).find(line => line.startsWith('locket_rc ='));
+  assert(!line.includes('argument='));
+  assert(line.includes('v=20261206_m0_m1_09'));
+  const configured = configOf(remote({}).result);
+  assert.equal(configured.sheet_filters[0].title.en, groupTitle);
   assert.equal(configured.filters, undefined);
 });
 
@@ -166,60 +155,40 @@ test('empty/malformed RC and wrong identity or endpoint pass through', () => {
   }
 });
 
-test('Remote Config diagnostics mask catalog values and dynamic keys', () => {
+test('RC handler preserves private fields without logging them', () => {
   const original = upstream();
-  original['SECRET_DYNAMIC_KEY'] = 'PRIVATE_CONFIG';
+  original.SECRET_DYNAMIC_KEY = 'PRIVATE_CONFIG';
   original.remote_filters[0].SECRET_DYNAMIC_KEY = 'PRIVATE_CATALOG';
-  const { logs } = remote({ camera_filter_config: JSON.stringify(original) });
-  const text = logs.join('\n');
-  for (const secret of ['SECRET_DYNAMIC_KEY', 'PRIVATE_CONFIG', 'PRIVATE_CATALOG', 'server_only', 'Existing']) assert(!text.includes(secret));
-  assert(text.includes('catalog_item_fields'));
+  const { result, logs } = remote({ camera_filter_config: JSON.stringify(original) });
+  assert.equal(logs.length, 0);
+  const configured = configOf(result);
+  assert.equal(configured.SECRET_DYNAMIC_KEY, 'PRIVATE_CONFIG');
+  assert.equal(configured.remote_filters[0].SECRET_DYNAMIC_KEY, 'PRIVATE_CATALOG');
 });
 
-test('RC diagnostics explain early exits without logging request or invalid JSON values', () => {
-  const cases = [
-    [{ url: rcUrl, headers: { 'User-Agent': 'Locket/SECRET_UA' } }, '{SECRET_JSON', 'failed:json_parse'],
-    [{ url: rcUrl, headers: { 'User-Agent': 'Locket/SECRET_UA' } }, '', 'failed:json_parse'],
-    [{ url: rcUrl, headers: { 'User-Agent': 'Locket/SECRET_UA' } }, '{"entries":[]}', 'skipped:unsupported_schema'],
-    [{ url: rcUrl, headers: {} }, '{"entries":{}}', 'skipped:user_agent_missing'],
-    [{ url: rcUrl, headers: { 'User-Agent': 'Other/SECRET_UA' } }, '{"entries":{}}', 'skipped:non_locket'],
-    [{ url: rcUrl + '/extra?key=SECRET_QUERY', headers: { 'User-Agent': 'Locket/SECRET_UA' } }, '{"entries":{}}', 'skipped:endpoint_scope']
-  ];
-  for (const [request, body, state] of cases) {
-    const { result, logs } = run('scripts/forceLocketGold.js', request, { body, status: 'HTTP/1.1 200 OK' }, 'ptb-register');
+test('RC guards fail open without logs or additional done calls', () => {
+  const request = { url: rcUrl, headers: { 'User-Agent': 'Locket/SECRET_UA' } };
+  for (const body of ['', '{SECRET_JSON', 'null', '[]', '{"entries":[]}']) {
+    const { result, logs } = run('scripts/forceLocketGold.js', request, { body });
     assert.deepEqual(result, {});
-    assert.equal(logs.length, 1);
-    assert(!logs[0].includes('SECRET'));
-    const report = JSON.parse(logs[0].slice('[MKC-PTB-RC] '.length));
-    assert.equal(report.handler_state, state);
-    assert.equal(report.http_status, 200);
-    assert.equal(report.output_changed, false);
-    assert.equal(report.candidate_in_picker_output, false);
-    assert.equal(report.candidate_in_sheet_output, false);
+    assert.deepEqual(logs, []);
+  }
+  for (const url of [rcUrl + '/extra', rcUrl.replace('locket-4252a', 'other-project'), rcUrl.replace('https:', 'http:')]) {
+    const { result, logs } = remote({}, undefined, { ...request, url });
+    assert.deepEqual(result, {});
+    assert.deepEqual(logs, []);
   }
 });
 
-test('RC reports emitted candidate separately from schema rejection and handles header casing', () => {
+test('RC identity matching handles header case and preserves unsupported filter groups', () => {
   for (const key of ['User-Agent', 'user-agent', 'USER-AGENT', 'uSeR-aGeNt']) {
-    const { result, logs } = remote({ camera_filter_config: JSON.stringify(upstream()) }, 'ptb-register', { url: rcUrl, headers: { [key]: 'Locket/SECRET_UA' } });
-    const report = JSON.parse(logs[0].slice('[MKC-PTB-RC] '.length));
+    const { result, logs } = remote({}, undefined, { url: rcUrl, headers: { [key]: 'Locket/TEST' } });
     assert(configOf(result).picker_filters.includes(id));
-    assert.equal(report.handler_state, 'processed');
-    assert.equal(report.output_changed, true);
-    assert.equal(report.candidate_in_picker_output, true);
-    assert.equal(report.candidate_in_sheet_output, true);
-    assert.equal(report.picker_id_list_valid, true);
-    assert.equal(report.sheet_group_list_valid, true);
-    assert.equal(report.build, '20261123_m0_m1_05');
+    assert.equal(logs.length, 0);
   }
-  const { logs } = remote({ camera_filter_config: JSON.stringify({ picker_filters: ['live'], sheet_filters: [{ title: { vi: 'SECRET_TITLE' }, filter_ids: ['live'] }] }) });
-  const report = JSON.parse(logs[0].slice('[MKC-PTB-RC] '.length));
-  assert.equal(report.state, 'unsupported_upstream');
-  assert.equal(report.candidate_in_picker_output, false);
-  assert.equal(report.picker_id_list_valid, true);
-  assert.equal(report.sheet_group_list_valid, false);
-  assert.deepEqual(report.first_title_locales, ['vi']);
-  assert(!logs[0].includes('SECRET_TITLE'));
+  const original = JSON.stringify({ picker_filters: ['live'], sheet_filters: [{ title: { vi: 'PRIVATE_TITLE' }, filter_ids: ['live'] }] });
+  const { result } = remote({ camera_filter_config: original });
+  assert.equal(JSON.parse(result.body).entries.camera_filter_config, original);
 });
 
 test('RC request probe observes fetch attempts without modifying headers or logging their values', () => {
@@ -271,24 +240,15 @@ test('RC refresh preserves unsupported identities, methods, endpoints and uncond
   ]) assert.deepEqual(run('scripts/ptb_rc_fetch_metadata.js', request, undefined, 'refresh').result, {});
 });
 
-test('RC original-response summary precedes writes and never emits config values or dynamic entry names', () => {
-  const request = { url: rcUrl, headers: { 'User-Agent': 'Locket/TEST' } };
-  for (const state of ['NO_CHANGE', 'UPDATE', 'EMPTY_CONFIG', 'NO_TEMPLATE', 'SECRET_STATE']) {
-    const { result, logs } = run('scripts/forceLocketGold.js', request, { status: 200, body: JSON.stringify({ state }) }, 'ptb-register-control');
-    const report = JSON.parse(logs[0].slice('[MKC-PTB-RC] '.length));
-    assert.equal(report.upstream_response.state, state === 'SECRET_STATE' ? 'other' : state);
-    assert.equal(report.upstream_response.entries_present, false);
-    assert.equal(report.upstream_response.entries_type, 'undefined');
-    assert.equal(report.upstream_response.entry_count, null);
-    assert.deepEqual(report.upstream_response.filter_entry_names, []);
-    assert.equal(JSON.parse(result.body).state, state, 'do not invent an UPDATE response state');
-    assert(!logs.join('').includes('SECRET'));
+test('RC processing preserves upstream state and unrelated entries', () => {
+  for (const state of ['NO_CHANGE', 'UPDATE', 'EMPTY_CONFIG', 'NO_TEMPLATE', 'PRIVATE_STATE']) {
+    const { result, logs } = run('scripts/forceLocketGold.js', { url: rcUrl, headers: { 'User-Agent': 'Locket/TEST' } }, { body: JSON.stringify({ state }) });
+    assert.equal(JSON.parse(result.body).state, state);
+    assert.equal(logs.length, 0);
   }
-  const { logs } = remote({ camera_filter_config: JSON.stringify(upstream()), SECRET_DYNAMIC_ENTRY: 'SECRET_VALUE', camera_filter_catalog: 'SECRET_CATALOG' });
-  const report = JSON.parse(logs[0].slice('[MKC-PTB-RC] '.length));
-  assert.equal(report.upstream_response.entry_count, 3);
-  assert.deepEqual(report.upstream_response.filter_entry_names, ['camera_filter_config', 'camera_filter_catalog']);
-  assert(!logs.join('').includes('SECRET'));
+  const { result } = remote({ SECRET_DYNAMIC_ENTRY: 'PRIVATE_VALUE', camera_filter_catalog: 'PRIVATE_CATALOG' });
+  assert.equal(JSON.parse(result.body).entries.SECRET_DYNAMIC_ENTRY, 'PRIVATE_VALUE');
+  assert.equal(JSON.parse(result.body).entries.camera_filter_catalog, 'PRIVATE_CATALOG');
 });
 
 function probe(body, type = 'application/json', requestExtra = {}, response) {

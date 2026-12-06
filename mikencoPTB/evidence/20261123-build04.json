@@ -37,6 +37,14 @@
     "first_sheet_group_fields": [],
     "first_title_locales": []
   },
+  "follow_up": {
+    "source": "subsequent-user-feedback",
+    "recommended_build": "20261123_m0_m1_05",
+    "runtime_build_verified": false,
+    "photobooth_group_visible": false,
+    "new_rc_log_available": false,
+    "sdk_fetch_occurred": null
+  },
   "interpretation": {
     "confirmed": [
       "RC hooks executed on this reproduction",

@@ -1,186 +1,53 @@
 // Locket Remote Config
-// Endpoint: firebaseremoteconfig.googleapis.com
-// Updated: 03:26:44 23/11/2026 (UTC+7)
+// Updated: 17:57:07 06/12/2026 (UTC+7) - build 09, Shadowrocket group configuration.
 (function () {
 var result = {};
-var diagnosticState = "failed:request_context";
-var ptbArgument = typeof $argument === "string" ? $argument.trim() : "";
-// This feature-branch script must also work with legacy modules lacking argument.
-var ptbArgumentSource = !ptbArgument ? "default" : ptbArgument === "debug" ? "legacy_debug" : "explicit";
-var ptbControlEnabled = !ptbArgument || ptbArgument === "debug" || ptbArgument === "ptb-register-control";
-var ptbMode = ptbControlEnabled ? "ptb-register" : /^ptb-(observe|register)$/.test(ptbArgument) ? ptbArgument : "";
-var ptbDetails = { state: "not_evaluated", upstream_fields: [], catalog_item_fields: [] };
-var ptbCandidateInPicker = false;
-var ptbCandidateInSheet = false;
-var ptbControlInSheet = false;
-var ptbServerSummary = null;
 
-function valueType(value) {
-  return value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
-}
-
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function describeServerResponse(value) {
-  var record = isRecord(value);
-  var hasEntries = record && Object.prototype.hasOwnProperty.call(value, "entries");
-  var entries = record ? value.entries : undefined;
-  var state = record ? value.state : undefined;
-  var knownStates = ["UPDATE", "NO_CHANGE", "EMPTY_CONFIG", "NO_TEMPLATE"];
-  var allowedEntries = ["camera_filter_config", "celebrity_filter_config", "camera_filters", "filter_config", "filter_catalog", "camera_filter_catalog", "remote_filters"];
-  return {
-    state: knownStates.indexOf(state) !== -1 ? state : state === undefined ? "missing" : "other",
-    entries_present: hasEntries,
-    entries_type: valueType(entries),
-    entry_count: isRecord(entries) ? Object.keys(entries).length : null,
-    filter_entry_names: isRecord(entries) ? allowedEntries.filter(function (key) {
-      return Object.prototype.hasOwnProperty.call(entries, key);
-    }) : []
-  };
-}
-
-function isIdList(value) {
-  return Array.isArray(value) && value.every(function (id) { return typeof id === "string"; });
-}
-
-function isGroupList(value) {
-  return Array.isArray(value) && value.every(function (group) {
-    return isRecord(group) && isRecord(group.title) && typeof group.title.en === "string" && isIdList(group.filter_ids);
-  });
-}
-
-function appendIds(target, additions) {
-  additions.forEach(function (id) { if (target.indexOf(id) === -1) target.push(id); });
-}
-
-function configurePhotobooth(originalText, configuredText) {
+function mergeCameraFilterConfig(originalText, configuredText) {
   var configured = JSON.parse(configuredText);
+  if (originalText === undefined) return configuredText;
   var original;
-  try { original = JSON.parse(originalText); } catch (error) {}
-  // Keep upstream evidence separate from the effective lists used by the app.
-  var upstreamSupported = isRecord(original) && isIdList(original.picker_filters) && isGroupList(original.sheet_filters);
-  var id = "mkc_ptb_noel_4";
-  var state = originalText === undefined ? "missing_upstream" : "unsupported_upstream";
-  if (isRecord(original)) {
-    // Preserve unknown catalog fields; never invent filters/remote_filters definitions.
-    var merged = Object.assign({}, original, configured);
-    ["picker_filters", "sheet_filters"].forEach(function (key) {
-      if (Object.prototype.hasOwnProperty.call(original, key)) merged[key] = original[key];
-    });
-    if (isIdList(original.picker_filters)) appendIds(merged.picker_filters, configured.picker_filters);
-    if (isGroupList(original.sheet_filters)) {
-      configured.sheet_filters.forEach(function (group) {
-        var existing = merged.sheet_filters.filter(function (item) { return item.title.en === group.title.en; })[0];
-        if (existing) appendIds(existing.filter_ids, group.filter_ids);
-        else merged.sheet_filters.push(group);
-      });
-    }
-    configured = merged;
-  } else if (originalText !== undefined) {
-    // Preserve malformed or unfamiliar live values instead of replacing a catalog.
-    configuredText = originalText;
-  }
-  // The user confirmed the distinctive MKC Goofy group is visible on this app.
-  // Missing live lists may use that existing MKC schema; incompatible live values stay untouched.
-  var supported = (isRecord(original) || originalText === undefined) && isIdList(configured.picker_filters) && isGroupList(configured.sheet_filters);
-  if (supported) {
-    state = upstreamSupported ? "observed_list_shape" : "existing_mkc_list_shape";
-    if (ptbMode === "ptb-register") {
-      appendIds(configured.picker_filters, [id]);
-      var title = "Photobooth MKC 📸";
-      var group = configured.sheet_filters.filter(function (item) { return item.title.en === title; })[0];
-      if (group) appendIds(group.filter_ids, [id]);
-      else {
-        group = { title: { en: title }, filter_ids: [id] };
-        configured.sheet_filters.push(group);
-      }
-      // A list reference is an experiment, not proof that the client resolves this ID.
-      state = "candidate_listed_client_support_unverified";
-      if (ptbControlEnabled && configured.picker_filters.indexOf("okay_wig") !== -1) {
-        // A clearly labelled UI control, using the unchanged existing wig filter.
-        // Do not rename it to Noel or present it as a functioning photobooth.
-        var controlTitle = "MKC — Kiểm tra UI";
-        var controlGroup = configured.sheet_filters.filter(function (item) { return item.title.en === controlTitle; })[0];
-        if (controlGroup) appendIds(controlGroup.filter_ids, ["okay_wig"]);
-        else controlGroup = { title: { en: controlTitle }, filter_ids: ["okay_wig"] };
-        // Make the control easy to find; preserve relative order of all other groups.
-        configured.sheet_filters = configured.sheet_filters.filter(function (item) { return item !== controlGroup && item !== group; });
-        configured.sheet_filters.unshift(controlGroup, group);
-      }
-    }
-  }
-  ptbCandidateInPicker = isIdList(configured.picker_filters) && configured.picker_filters.indexOf(id) !== -1;
-  ptbCandidateInSheet = isGroupList(configured.sheet_filters) && configured.sheet_filters.some(function (group) {
-    return group.filter_ids.indexOf(id) !== -1;
+  try { original = JSON.parse(originalText); } catch (error) { return originalText; }
+  if (!original || typeof original !== "object" || Array.isArray(original)) return originalText;
+  if (original.picker_filters !== undefined && (!Array.isArray(original.picker_filters) ||
+      !original.picker_filters.every(function (id) { return typeof id === "string"; }))) return originalText;
+  if (original.sheet_filters !== undefined && (!Array.isArray(original.sheet_filters) ||
+      !original.sheet_filters.every(function (group) {
+        return group && typeof group === "object" && !Array.isArray(group) && group.title &&
+          typeof group.title === "object" && !Array.isArray(group.title) && typeof group.title.en === "string" &&
+          Array.isArray(group.filter_ids) && group.filter_ids.every(function (id) { return typeof id === "string"; });
+      }))) return originalText;
+  // Preserve server definitions and order; append only missing declared IDs/groups.
+  var merged = Object.assign({}, original, configured);
+  var picker = original.picker_filters ? original.picker_filters.slice() : [];
+  configured.picker_filters.forEach(function (id) { if (picker.indexOf(id) === -1) picker.push(id); });
+  var groups = original.sheet_filters ? original.sheet_filters.map(function (group) {
+    return Object.assign({}, group, { filter_ids: group.filter_ids.slice() });
+  }) : [];
+  configured.sheet_filters.forEach(function (group) {
+    var existing = groups.filter(function (item) { return item.title.en === group.title.en; })[0];
+    if (!existing) groups.push(group);
+    else group.filter_ids.forEach(function (id) { if (existing.filter_ids.indexOf(id) === -1) existing.filter_ids.push(id); });
   });
-  ptbControlInSheet = isGroupList(configured.sheet_filters) && configured.sheet_filters.some(function (group) {
-    return group.title.en === "MKC — Kiểm tra UI" && group.filter_ids.indexOf("okay_wig") !== -1;
-  });
-  if (ptbMode) {
-    try {
-      var known = ["allows_custom_filters", "show_filter_button", "sheet_enabled", "open_sheet_immediately", "sheet_filters", "picker_filters", "filters", "remote_filters", "filter_groups", "allowsCustomFilters", "showFilterButton", "sheetEnabled", "openSheetImmediately", "sheetFilters", "pickerFilters", "remoteFilters", "filterGroups"];
-      var fields = isRecord(original) ? Object.keys(original).map(function (key) {
-        return { name: known.indexOf(key) !== -1 ? key : "<other>", type: valueType(original[key]) };
-      }).slice(0, 32) : [];
-      var catalogFields = [];
-      ["filters", "remote_filters", "remoteFilters"].forEach(function (key) {
-        if (!isRecord(original)) return;
-        var catalog = original[key];
-        var item = Array.isArray(catalog) ? catalog[0] : isRecord(catalog) ? catalog[Object.keys(catalog)[0]] : null;
-        if (!isRecord(item)) return;
-        var allowed = ["id", "filter_id", "title", "name", "thumbnail", "thumbnail_url", "thumbnailUrl", "image_url", "imageUrl", "url", "type", "source", "prompt", "config", "asset_url", "assetUrl"];
-        catalogFields.push({ catalog: key, item_fields: Object.keys(item).slice(0, 32).map(function (field) {
-          return { name: allowed.indexOf(field) !== -1 ? field : "<other>", type: valueType(item[field]) };
-        }) });
-      });
-      var firstGroup = isRecord(original) && Array.isArray(original.sheet_filters) ? original.sheet_filters[0] : null;
-      var groupFields = isRecord(firstGroup) ? Object.keys(firstGroup).slice(0, 16).map(function (field) {
-        return { name: ["title", "filter_ids", "filterIds", "id"].indexOf(field) !== -1 ? field : "<other>", type: valueType(firstGroup[field]) };
-      }) : [];
-      ptbDetails = {
-        state: state,
-        registration_schema: !supported ? "unsupported" : upstreamSupported ? "upstream_lists" : "existing_mkc_lists",
-        upstream_type: valueType(original),
-        upstream_fields: fields,
-        catalog_item_fields: catalogFields,
-        picker_id_list_valid: isRecord(original) && isIdList(original.picker_filters),
-        sheet_group_list_valid: isRecord(original) && isGroupList(original.sheet_filters),
-        first_sheet_group_fields: groupFields,
-        first_title_locales: isRecord(firstGroup) && isRecord(firstGroup.title) ? Object.keys(firstGroup.title).slice(0, 16).map(function (locale) {
-          return ["en", "vi", "en_US", "en-US"].indexOf(locale) !== -1 ? locale : "<other>";
-        }) : []
-      };
-    } catch (error) {}
-  }
-  return isRecord(original) || originalText === undefined ? JSON.stringify(configured) : configuredText;
+  var firstTitle = configured.sheet_filters[0].title.en;
+  var firstIndex = groups.findIndex(function (group) { return group.title.en === firstTitle; });
+  if (firstIndex > 0) groups.unshift(groups.splice(firstIndex, 1)[0]);
+  merged.picker_filters = picker;
+  merged.sheet_filters = groups;
+  return JSON.stringify(merged);
 }
-try {
-if (ptbMode && !/^https:\/\/firebaseremoteconfig\.googleapis\.com\/v1\/projects\/locket-4252a\/namespaces\/firebase:fetch(?:\?[^#]*)?$/.test($request.url || "")) {
-  diagnosticState = "skipped:endpoint_scope";
-  throw new Error("Outside PTB Remote Config scope");
-}
-var requestHeaders = $request.headers || {};
-var ua = "";
-Object.keys(requestHeaders).some(function (key) {
-  if (key.toLowerCase() !== "user-agent" || typeof requestHeaders[key] !== "string") return false;
-  ua = requestHeaders[key];
-  return true;
-});
-diagnosticState = ua ? "skipped:non_locket" : "skipped:user_agent_missing";
 
-if (ua.includes("Locket")) {
-  diagnosticState = "failed:json_parse";
+try {
+  var request = typeof $request === "object" && $request ? $request : {};
+  if (!/^https:\/\/firebaseremoteconfig\.googleapis\.com\/v1\/projects\/locket-4252a\/namespaces\/firebase:fetch(?:\?[^#]*)?$/.test(request.url || "")) throw new Error("Outside scope");
+  var headers = request.headers || {};
+  var isLocket = Object.keys(headers).some(function (key) {
+    return key.toLowerCase() === "user-agent" && typeof headers[key] === "string" && headers[key].indexOf("Locket") !== -1;
+  });
+  if (!isLocket) throw new Error("Outside scope");
   var obj = JSON.parse($response.body);
-  // Capture only fixed state labels and allowlisted key names BEFORE any writes.
-  ptbServerSummary = describeServerResponse(obj);
-  diagnosticState = "skipped:unsupported_schema";
   if (!obj || typeof obj !== "object" || Array.isArray(obj) ||
-      (obj.entries !== undefined && (!obj.entries || typeof obj.entries !== "object" || Array.isArray(obj.entries)))) {
-    throw new Error("Unsupported Remote Config schema");
-  }
-  diagnosticState = "failed:config_transform";
+      (obj.entries !== undefined && (!obj.entries || typeof obj.entries !== "object" || Array.isArray(obj.entries)))) throw new Error("Unsupported schema");
   obj.Attention = "Hi! Please do not sell or share this with others!";
   obj.entries = obj.entries || {};
   var originalCameraFilterConfig = obj.entries.camera_filter_config;
@@ -217,13 +84,14 @@ if (ua.includes("Locket")) {
     camera: JSON.stringify({ gold_max_duration: 30.0, goldMaxDuration: 30.0, max_duration: 30.0, maxDuration: 30.0, ultra_wide: true, ultraWide: true, volume_button: true, volumeButton: true, flash_button: true, telephoto: true, srgb: true, lanczos: true, quality_mbps: 0.9, qualityMbps: 0.9 }),
     camera_roll: JSON.stringify({ gold_max_duration: 30.0, goldMaxDuration: 30.0, video_max_duration: 30.0, videoMaxDuration: 30.0, max_duration: 30.0, maxDuration: 30.0, trim_max_duration: 30.0, trimMaxDuration: 30.0, camera_roll_max_duration: 30.0, quality_mbps: 0.9, qualityMbps: 0.9, flash_button: true }),
     live_photos: JSON.stringify({ capture: true, viewing: true, catch_up: true, widget_looping_mode: "never" }),
-    // AI filter: comming soon
+    // Group and selectable IDs only; image-processing routes are a separate step.
     camera_filter_config: JSON.stringify({
       allows_custom_filters: true,
       show_filter_button: true,
       sheet_enabled: true,
       open_sheet_immediately: true,
       sheet_filters: [
+        { title: { en: "Photobooth MKC 📸" }, filter_ids: ["mkc_ptb_noel_4"] },
         { title: { en: "Goofy (Filters and AI coming soon)" }, filter_ids: ["okay_wig", "influencer", "looks_maxxing", "toothless", "bye_brows"] },
         { title: { en: "Looks" }, filter_ids: ["bowling_ball", "blonde_bleached", "beard", "bob_cut", "buns", "tatted", "mohawk", "braces", "bye_brows"] },
         { title: { en: "Celebrate" }, filter_ids: ["slimed", "princess", "disco_lights", "cash_money", "happy_birthday"] },
@@ -231,7 +99,7 @@ if (ua.includes("Locket")) {
         { title: { en: "Costumes" }, filter_ids: ["wedding", "cowboy_cowgirl", "giraffe", "clown"] },
         { title: { en: "Holidays" }, filter_ids: ["easter_bunney_cutout", "easter_chick_cutout", "bearded", "leprechaun", "lucky_face", "sweet_hearts", "elf_cutout", "santa_cutout", "frosty"] }
       ],
-      picker_filters: ["okay_wig", "influencer", "looks_maxxing", "toothless", "bye_brows", "bowling_ball", "blonde_bleached", "beard", "bob_cut", "buns", "tatted", "mohawk", "braces", "slimed", "princess", "disco_lights", "cash_money", "happy_birthday", "cutesy", "sticker_face", "flower_crown", "love_bug", "wedding", "cowboy_cowgirl", "giraffe", "clown", "easter_bunney_cutout", "easter_chick_cutout", "bearded", "leprechaun", "lucky_face", "sweet_hearts", "elf_cutout", "santa_cutout", "frosty"]
+      picker_filters: ["mkc_ptb_noel_4", "okay_wig", "influencer", "looks_maxxing", "toothless", "bye_brows", "bowling_ball", "blonde_bleached", "beard", "bob_cut", "buns", "tatted", "mohawk", "braces", "slimed", "princess", "disco_lights", "cash_money", "happy_birthday", "cutesy", "sticker_face", "flower_crown", "love_bug", "wedding", "cowboy_cowgirl", "giraffe", "clown", "easter_bunney_cutout", "easter_chick_cutout", "bearded", "leprechaun", "lucky_face", "sweet_hearts", "elf_cutout", "santa_cutout", "frosty"]
     }),
     camera_roll_preview_enabled: "true",
     camera_roll_video_enabled: "true",
@@ -259,7 +127,7 @@ if (ua.includes("Locket")) {
     upload_thumbnail_image_quality: "1.0",
     upload_thumbnail_image_size: "1020"
   });
-  obj.entries.camera_filter_config = configurePhotobooth(originalCameraFilterConfig, obj.entries.camera_filter_config);
+  obj.entries.camera_filter_config = mergeCameraFilterConfig(originalCameraFilterConfig, obj.entries.camera_filter_config);
   // 4. FRIENDS, LIMITS & FRIEND SUGGESTIONS
   Object.assign(obj.entries, {
     max_friends_count: "999999",
@@ -695,37 +563,8 @@ if (ua.includes("Locket")) {
         ])
     });
   result = { body: JSON.stringify(obj) };
-  diagnosticState = "processed";
-}
 } catch (error) {
-  // Preserve the original response when JSON or its schema is unsupported.
-}
-if (ptbMode) {
-  try {
-    var ptbStatusValue = typeof $response !== "undefined" && $response ? ($response.statusCode || $response.status || "") : "";
-    var ptbStatusMatch = /^(?:HTTP\/\d(?:\.\d)?\s+)?([1-5][0-9]{2})(?:\s|$)/.exec(String(ptbStatusValue));
-    var outputChanged = diagnosticState === "processed" && typeof result.body === "string";
-    console.log("[MKC-PTB-RC] " + JSON.stringify(Object.assign({
-      build: "20261123_m0_m1_05",
-      mode: ptbMode,
-      argument_source: ptbArgumentSource,
-      upstream_response: ptbServerSummary,
-      handler_state: diagnosticState,
-      http_status: ptbStatusMatch ? Number(ptbStatusMatch[1]) : null,
-      output_changed: outputChanged,
-      control_enabled: ptbControlEnabled,
-      control_group_in_sheet_output: outputChanged && ptbControlInSheet,
-      candidate_in_picker_output: outputChanged && ptbCandidateInPicker,
-      candidate_in_sheet_output: outputChanged && ptbCandidateInSheet
-    }, ptbDetails)));
-  } catch (error) {}
-}
-if (typeof $argument === "string" && $argument === "debug") {
-  try {
-    var statusValue = typeof $response !== "undefined" ? ($response.status || $response.statusCode || "") : "";
-    var statusMatch = String(statusValue).match(/\b[1-5][0-9]{2}\b/);
-    console.log("[MKC][locket_rc] " + diagnosticState + " status=" + (statusMatch ? statusMatch[0] : "unknown"));
-  } catch (error) {}
+  // Preserve the original response when its context, JSON or schema is unsupported.
 }
 $done(result);
 })();
