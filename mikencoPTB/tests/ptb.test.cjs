@@ -14,6 +14,8 @@ const imageUrl = 'https://api.locketcamera.com/generateFilteredImage';
 const id = 'mkc_ptb_noel_4';
 const uiFilterId = 'okay_wig';
 const groupTitle = 'Photobooth MKC ' + String.fromCodePoint(0x1f4f8);
+const selectionFlags = ['camera_filters_enabled', 'camera_filter_enabled', 'filter_selection_enabled',
+  'camera_filter_sheet_selection_enabled', 'sheet_filters_selectable', 'dismiss_filter_sheet_on_select'];
 
 function run(file, request, response, argument) {
   const results = [], logs = [];
@@ -34,9 +36,13 @@ function upstream() {
   ], remote_filters: [{ id: 'server_only', name: 'Existing', custom: { keep: true } }], future_field: { keep: true } };
 }
 
-test('all non-filter output remains identical to the pre-change baseline', () => {
+test('output outside the filter config and explicit selection flags keeps the baseline', () => {
   const output = JSON.parse(remote({}, 'debug').result.body);
   delete output.entries.camera_filter_config;
+  for (const key of selectionFlags) {
+    assert.equal(output.entries[key], 'true');
+    delete output.entries[key];
+  }
   // Captured locally before edits using an empty entries response and synthetic UA.
   assert.equal(hash(JSON.stringify(output)), '393100575521a7408139f615c91aecd3601f68a1914d89bc74515c0350b2ad8f');
   assert.equal(hash(fs.readFileSync(path.join(base, 'scripts/revenuecat.js'))), '88fce7d32a2ceeeecdac1bcd633a7006a184de28bae66f252c1ecf5d71a8f707');
@@ -97,7 +103,7 @@ test('Noel candidate includes its own name and thumbnail, with an unchanged nati
   assert.equal(manifest.registration.catalog_definition_emitted, true);
   assert.equal(manifest.registration.custom_filter_registered, true);
   assert.equal(manifest.registration.backend_connected, false);
-  assert.equal(manifest.registration.device_verified, true);
+  assert.equal(manifest.registration.device_verified, false);
   for (const key of ['remoteFilters', 'remote_filters', 'filters']) {
     assert.equal(configured[key].length, 1);
     const frame = configured[key][0];
@@ -197,10 +203,29 @@ test('catalog merge preserves native definitions and refreshes only MKC metadata
 test('base module does not pass removed registration arguments', () => {
   const line = read('modules/mkc.sgmodule').split(/\r?\n/).find(line => line.startsWith('locket_rc ='));
   assert(!line.includes('argument='));
-  assert(line.includes('v=20261206_m0_m1_11'));
+  assert(line.includes('v=20261206_m0_m1_13'));
   const configured = configOf(remote({}).result);
   assert.equal(configured.sheet_filters[0].title.en, groupTitle);
   assert.equal(configured.filters[0].name, 'Noel 4 ảnh');
+});
+
+test('selection flags are strings and both auto-open variants are disabled without altering native items', () => {
+  const original = upstream();
+  original.open_sheet_immediately = true;
+  original.openSheetImmediately = true;
+  original.remote_filters.push({ id: uiFilterId, name: 'Native wig', native_field: { keep: true } });
+  const entries = Object.fromEntries(selectionFlags.map(key => [key, 'false']));
+  entries.camera_filter_config = JSON.stringify(original);
+  const { result, logs } = remote(entries);
+  const output = JSON.parse(result.body);
+  for (const key of selectionFlags) assert.equal(output.entries[key], 'true');
+  const configured = configOf(result);
+  assert.equal(configured.open_sheet_immediately, false);
+  assert.equal(configured.openSheetImmediately, false);
+  assert.deepEqual(configured.remote_filters.find(filter => filter.id === uiFilterId), original.remote_filters[1]);
+  assert.deepEqual(configured.sheet_filters[0].filter_ids, [id, uiFilterId]);
+  assert.equal(configured.filters[0].name, 'Noel 4 ảnh');
+  assert.equal(logs.length, 0);
 });
 
 test('empty/malformed RC and wrong identity or endpoint pass through', () => {

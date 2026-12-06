@@ -1,5 +1,5 @@
 // Locket Remote Config
-// Updated: 18:30:26 06/12/2026 (UTC+7) - build 11, Noel 4 anh catalog candidate and thumbnail.
+// Updated: 19:38:14 06/12/2026 (UTC+7) - build 13, filter sheet selection configuration.
 (function () {
 var result = {};
 var noelThumbnailUrl = "https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/assets/mkc_ptb_noel_4.thumbnail.png?v=20261206_m0_m1_11";
@@ -125,6 +125,14 @@ try {
   });
   // 3. CAMERA, VIDEO, FILTERS & UPLOAD QUALITY
   Object.assign(obj.entries, {
+    // UI-selection flags also present in remote/decoded/Locket_Unlocked.js.
+    // These do not grant server-side filter execution or image API access.
+    camera_filters_enabled: "true",
+    camera_filter_enabled: "true",
+    filter_selection_enabled: "true",
+    camera_filter_sheet_selection_enabled: "true",
+    sheet_filters_selectable: "true",
+    dismiss_filter_sheet_on_select: "true",
     camera: JSON.stringify({ gold_max_duration: 30.0, goldMaxDuration: 30.0, max_duration: 30.0, maxDuration: 30.0, ultra_wide: true, ultraWide: true, volume_button: true, volumeButton: true, flash_button: true, telephoto: true, srgb: true, lanczos: true, quality_mbps: 0.9, qualityMbps: 0.9 }),
     camera_roll: JSON.stringify({ gold_max_duration: 30.0, goldMaxDuration: 30.0, video_max_duration: 30.0, videoMaxDuration: 30.0, max_duration: 30.0, maxDuration: 30.0, trim_max_duration: 30.0, trimMaxDuration: 30.0, camera_roll_max_duration: 30.0, quality_mbps: 0.9, qualityMbps: 0.9, flash_button: true }),
     live_photos: JSON.stringify({ capture: true, viewing: true, catch_up: true, widget_looping_mode: "never" }),
@@ -133,7 +141,9 @@ try {
       allows_custom_filters: true,
       show_filter_button: true,
       sheet_enabled: true,
-      open_sheet_immediately: true,
+      // Let the user open the picker and keep it closed after selecting a filter.
+      open_sheet_immediately: false,
+      openSheetImmediately: false,
       remoteFilters: [noelFrame],
       remote_filters: [noelFrame],
       filters: [noelFrame],

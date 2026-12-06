@@ -29,7 +29,7 @@
       result = { headers: freshHeaders };
     }
     console.log("[MKC-PTB-RC-FETCH] " + JSON.stringify({
-      build: "20261206_m0_m1_11",
+      build: "20261206_m0_m1_13",
       mode: mode,
       method: /^(?:GET|POST|HEAD|OPTIONS)$/.test(request.method || "") ? request.method : "unknown",
       user_agent_state: userAgentState,

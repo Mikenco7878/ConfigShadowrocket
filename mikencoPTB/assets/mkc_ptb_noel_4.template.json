@@ -3,9 +3,9 @@
   "template_id": "mkc_ptb_noel_4",
   "display_name": "Noel 4 ảnh",
   "group_name": "Photobooth MKC 📸",
-  "status": "catalog-ui-user-confirmed-backend-awaiting-deployment-and-native-profile",
+  "status": "item-visible-selection-blocked-selection-config-device-test-pending",
   "registration": {
-    "build": "20261206_m0_m1_11",
+    "build": "20261206_m0_m1_13",
     "kind": "remote-catalog-with-native-fallback",
     "ui_placeholder_filter_id": "okay_wig",
     "catalog_definition_emitted": true,
@@ -15,13 +15,16 @@
     "group_field": "sheet_filters",
     "picker_field": "picker_filters",
     "backend_connected": false,
-    "device_verified": true
+    "previous_ui_verified_build": "20261206_m0_m1_11",
+    "device_verified": false
   },
   "device_observation": {
     "locket_version": null,
     "photobooth_group_visible": true,
     "custom_item_visible": true,
-    "safe_evidence": "../evidence/20261206-build11.json"
+    "native_control_selectable": false,
+    "custom_item_selectable": false,
+    "safe_evidence": "../evidence/20261206-selection-blocked.json"
   },
   "thumbnail": {
     "file": "mkc_ptb_noel_4.thumbnail.png",
@@ -49,6 +52,7 @@
   },
   "production_overlay": null,
   "unverified": [
+    "Whether build 13 allows native and Noel selection and dismisses the filter sheet",
     "Whether one original photo or four separate captures are available",
     "Original image transport and authenticated session field locations",
     "Accepted response and image lifetime after closing preview",

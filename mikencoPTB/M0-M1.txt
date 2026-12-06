@@ -1,5 +1,45 @@
 Photobooth MKC — M0 + M1
 
+## Kiểm tra chọn filter — build 13 (06/12/2026, UTC+7)
+
+Người dùng báo bấm Noel không có phản hồi và vẫn nằm trong bảng Filter. Đối chứng
+okay_wig trong cùng nhóm cũng không chọn được/quay về camera. Item hiển thị chưa
+chứng minh đã chọn hoặc gửi ảnh được. Xem evidence/20261206-selection-blocked.json.
+Tên người dùng vừa ghi là Noel 5 ảnh; repo vẫn có Noel 4 ảnh, ID mkc_ptb_noel_4.
+Tạm hiểu đây là item hiện tại, không tự đổi thành luồng năm ảnh.
+
+Build 13 điều chỉnh riêng UI chọn filter:
+- Bổ sung sáu entry chuỗi "true" đã thấy trong remote/decoded/Locket_Unlocked.js:
+  camera_filters_enabled, camera_filter_enabled, filter_selection_enabled,
+  camera_filter_sheet_selection_enabled, sheet_filters_selectable,
+  dismiss_filter_sheet_on_select.
+- Đặt open_sheet_immediately và openSheetImmediately thành boolean false trong
+  camera_filter_config. Bảng cần được mở bằng nút Filter; tắt tự mở lại là thay
+  đổi thử nghiệm cho hiện tượng không trở về camera sau khi chọn.
+- Không đổi tên/hành vi filter native, metadata Noel, quyền tài khoản hoặc state
+  Firebase. Các entry ngoài filter config và sáu cờ UI giữ output baseline.
+- Chỉ giữ mergeCameraFilterConfig; không thêm chế độ hoặc helper chẩn đoán mới.
+
+Kiểm tra local: PASS 30/30, node --check PASS 5/5 file. Kiểm tra bao gồm cờ UI
+đúng kiểu, hai dạng auto-open đồng nhất, filter native không bị đổi, JSON hỏng/
+rỗng, regex URL, $done một lần và output ngoài phạm vi giữ hash baseline.
+
+Đây là cấu hình thử theo mẫu remote, chưa có bằng chứng sáu entry được client này
+đọc hoặc build 13 sửa được thao tác chọn trên iPhone. Không coi test Node là xác
+nhận UI. Backend đã phản hồi /healthz ở bước trước nhưng chưa có profile ảnh
+native để nối M2; sửa UI này không thay backend hoặc render.yaml.
+
+Link cập nhật module:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/mkc.sgmodule?v=20261206_m0_m1_13
+
+Cài bản này thay base MKC cũ, tải lại script, giữ HTTPS Decryption/MITM. Tắt các
+base Locket khác đang cùng sửa RC. Đóng/mở Locket, bấm Filter để mở bảng. Kiểm tra
+okay_wig trước, rồi Noel 4 ảnh: mỗi item có chọn được và trở về camera không.
+Chưa bật M2 khi thiếu profile private. Chỉ thu log M1 sau khi chọn/chụp được;
+nếu native vẫn không chọn được thì tiếp tục điều tra UI, không yêu cầu chụp ảnh.
+Rollback nhanh bằng cách tắt module MKC. URL ở commit cũ vẫn tham chiếu script
+nhánh feature, nên chỉ đổi query v= không phải rollback code.
+
 ## Backend M2 — build 12 (06/12/2026, UTC+7)
 
 Người dùng xác nhận Noel 4 ảnh đã hiện thành công. Ghi nhận ở

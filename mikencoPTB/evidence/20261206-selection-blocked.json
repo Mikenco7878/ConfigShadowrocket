@@ -1,0 +1,26 @@
+{
+  "source": "user-reported-ui-selection-observation",
+  "date": "2026-12-06",
+  "timezone": "Asia/Bangkok",
+  "recommended_ui_build": "20261206_m0_m1_11",
+  "runtime_build_verified": false,
+  "reported_item_name": "Noel 5 ảnh",
+  "configured_item_name": "Noel 4 ảnh",
+  "assumed_template_id": "mkc_ptb_noel_4",
+  "ui": {
+    "custom_item_visible": true,
+    "custom_item_selectable": false,
+    "native_okay_wig_in_same_group_selectable": false,
+    "filter_sheet_returns_to_camera": false
+  },
+  "native_image_runtime_logs_available": false,
+  "interpretation": "Investigate shared sheet selection before attributing the issue to the custom image backend",
+  "candidate_fix": {
+    "build": "20261206_m0_m1_13",
+    "selection_flags_source": "../../remote/decoded/Locket_Unlocked.js",
+    "auto_open_sheet": false,
+    "local_tests_passed": 30,
+    "syntax_files_passed": 5,
+    "device_verified": false
+  }
+}
