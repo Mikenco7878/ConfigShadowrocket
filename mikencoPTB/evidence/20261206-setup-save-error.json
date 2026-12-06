@@ -1,0 +1,27 @@
+{
+  "source": "user-reported-local-setup-save-failure",
+  "date": "2026-12-06",
+  "timezone": "Asia/Bangkok",
+  "user_report": "Token submitted; setup displayed a generic configuration save failure.",
+  "setup_page_opened": true,
+  "request_body_collected": false,
+  "token_collected": false,
+  "specific_failure_code_available": false,
+  "runtime_build_verified": false,
+  "root_cause_device_verified": false,
+  "candidate_setup_build": "20261206_m0_m1_16",
+  "candidate_device_verified": false,
+  "local_regressions": {
+    "empty_string_write_rejection_reproduced": true,
+    "write_return_value_is_not_used_as_persistence_proof": true,
+    "configuration_readback_required": true,
+    "bounded_form_byte_body_supported": true,
+    "opaque_origin_requires_valid_nonce": true,
+    "errors_show_only_fixed_codes": true,
+    "setup_tests_passed": 9,
+    "full_suite_tests_passed": 71,
+    "changed_syntax_files_passed": 3
+  },
+  "backend_runtime_changed": false,
+  "real_token_or_photo_used_in_tests": false
+}

@@ -8,23 +8,35 @@ const origin = 'http://mkc-ptb-setup.invalid';
 const configKey = 'MKC_PTB_BACKEND_CONFIG_V1', nonceKey = 'MKC_PTB_SETUP_NONCE_V1';
 const secret = 'AbCd+/'.repeat(7) + '==';
 
-function run(request, values = new Map(), storage = true) {
+function run(request, values = new Map(), storage = true, options = {}) {
   const done = [], logs = []; let network = 0;
   const context = { $request: request, $done: value => done.push(JSON.parse(JSON.stringify(value))),
     console: { log: value => logs.push(value) },
     $httpClient: { post: () => { network++; }, get: () => { network++; } } };
-  if (storage) context.$persistentStore = { read: key => values.get(key), write: (value, key) => { values.set(key, value); return true; } };
+  if (storage) context.$persistentStore = {
+    read: key => options.read ? options.read(key, values) : values.get(key),
+    write: (value, key) => options.write ? options.write(value, key, values) : (values.set(key, value), true)
+  };
   vm.runInNewContext(source, context, { timeout: 1000 });
   assert.equal(done.length, 1);
   assert.equal(network, 0);
-  assert.equal(logs.length, 0);
+  for (const log of logs) {
+    assert(log.startsWith('[MKC-PTB-SETUP] '));
+    const label = JSON.parse(log.slice('[MKC-PTB-SETUP] '.length));
+    assert.deepEqual(Object.keys(label).sort(), ['build', 'state']);
+    assert.equal(label.build, '20261206_m0_m1_16');
+    assert(/^[A-Z_]+$|^(?:page_ready|saved)$/.test(label.state));
+    assert(!log.includes(secret));
+    assert(!log.includes('PRIVATE_EXCEPTION'));
+  }
+  if (options.trace) options.trace.push(...logs);
   return done[0];
 }
 function open(values) { return run({ url: origin + '/', method: 'GET' }, values); }
-function save(values, { token = secret, nonce, browserOrigin = origin } = {}) {
+function save(values, { token = secret, nonce, browserOrigin = origin } = {}, options = {}) {
   const expected = nonce === undefined ? JSON.parse(values.get(nonceKey)).value : nonce;
   return run({ url: origin + '/save', method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: browserOrigin },
-    body: 'nonce=' + encodeURIComponent(expected) + '&token=' + encodeURIComponent(token) }, values);
+    body: 'nonce=' + encodeURIComponent(expected) + '&token=' + encodeURIComponent(token) }, values, true, options);
 }
 
 test('local setup saves only owner configuration and never echoes or transmits its token', () => {
@@ -45,7 +57,7 @@ test('local setup saves only owner configuration and never echoes or transmits i
   assert.equal(config.allow_image_url, true);
   assert.equal(config.response_profile_status, 'compatibility-candidate-not-device-verified');
   assert.equal(config.response_template.result.outputUrl, '$MKC_PREVIEW_URL');
-  assert.equal(values.get('MKC_PTB_ACTIVE_SESSION_V1'), '');
+  assert.equal(values.get('MKC_PTB_ACTIVE_SESSION_V1'), 'null');
   assert.equal(save(values, { nonce: 'replayed' }).response.status, 403);
 });
 
@@ -68,7 +80,107 @@ test('local setup scope is exact and unsupported storage or methods fail safely'
   for (const url of ['https://mkc-ptb-setup.invalid/', origin + '.evil/', 'http://other.invalid/', origin + '/save?secret=1']) {
     assert.deepEqual(run({ url, method: 'GET' }), {});
   }
-  assert.equal(run({ url: origin + '/', method: 'GET' }, new Map(), false).response.status, 400);
+  assert.equal(run({ url: origin + '/', method: 'GET' }, new Map(), false).response.status, 500);
   assert.equal(run({ url: origin + '/favicon.ico', method: 'GET' }).response.status, 204);
   assert.equal(run({ url: origin + '/', method: 'PUT' }).response.status, 405);
+});
+
+test('setup completes on a store that rejects empty-string writes', () => {
+  const values = new Map(); open(values);
+  const writes = [];
+  const response = save(values, {}, { write(value, key, store) {
+    writes.push(value);
+    if (value === '') return false;
+    store.set(key, value); return true;
+  } });
+  assert.equal(response.response.status, 200);
+  assert(!writes.includes(''));
+  assert.equal(JSON.parse(values.get(configKey)).backend_token, secret);
+  assert.equal(save(values, { nonce: 'replayed' }).response.status, 403);
+});
+
+test('read-back verifies stored credentials when write returns false or undefined', () => {
+  for (const result of [false, undefined]) {
+    const values = new Map(); open(values);
+    const trace = [];
+    const response = save(values, { token: '\n ' + secret + '\r\n' }, { trace, write(value, key, store) {
+      store.set(key, value); return result;
+    } });
+    assert.equal(response.response.status, 200);
+    assert.equal(JSON.parse(values.get(configKey)).backend_token, secret);
+    assert(trace.some(log => JSON.parse(log.slice('[MKC-PTB-SETUP] '.length)).state === 'saved'));
+  }
+});
+
+test('an acknowledged but missing configuration write cannot produce a success page', () => {
+  const oldConfig = JSON.stringify({ backend_token: 'OLD_PRIVATE_VALUE' });
+  const values = new Map([[configKey, oldConfig]]); open(values);
+  const response = save(values, {}, { write(value, key, store) {
+    if (key !== configKey) store.set(key, value);
+    return true;
+  } });
+  assert.equal(response.response.status, 500);
+  assert(response.response.body.includes('CONFIG_VERIFY_FAILED'));
+  assert(!response.response.body.includes('OLD_PRIVATE_VALUE'));
+  assert.equal(values.get(configKey), oldConfig);
+});
+
+test('ASCII URL-encoded byte bodies and an opaque Safari origin still require the nonce', () => {
+  for (const variant of ['buffer', 'typed', 'arraybuffer', 'bodyBytes', 'emptyBodyWithBytes']) {
+    const values = new Map(); open(values);
+    const nonce = JSON.parse(values.get(nonceKey)).value;
+    const bytes = Buffer.from('nonce=' + nonce + '&token=' + encodeURIComponent(secret));
+    const request = { url: origin + '/save', method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', Origin: 'null' } };
+    if (variant === 'buffer') request.body = bytes;
+    if (variant === 'typed') request.body = Uint8Array.from(bytes);
+    if (variant === 'arraybuffer') request.body = Uint8Array.from(bytes).buffer;
+    if (variant === 'bodyBytes') request.bodyBytes = Uint8Array.from(bytes).buffer;
+    if (variant === 'emptyBodyWithBytes') { request.body = ''; request.bodyBytes = Uint8Array.from(bytes).buffer; }
+    const response = run(request, values);
+    assert.equal(response.response.status, 200, variant);
+    assert.equal(JSON.parse(values.get(configKey)).backend_token, secret);
+  }
+  const values = new Map(); open(values);
+  assert.equal(save(values, { browserOrigin: 'null', nonce: 'wrong' }).response.status, 403);
+  assert(!values.has(configKey));
+});
+
+test('form diagnostics distinguish absent, invalid and oversized bodies without exposing input', () => {
+  const variants = [
+    { body: undefined, code: 'FORM_BODY_MISSING' },
+    { body: { token: secret }, code: 'FORM_BODY_UNSUPPORTED' },
+    { body: 'x'.repeat(4097), code: 'FORM_TOO_LARGE' },
+    { body: 'token=%ZZ', code: 'FORM_INVALID' },
+    { body: 'token=' + secret + '&token=' + secret, code: 'FORM_INVALID' },
+    { body: 'other=' + secret, code: 'FORM_INVALID' }
+  ];
+  for (const variant of variants) {
+    const values = new Map(); open(values);
+    const response = run({ url: origin + '/save', method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: variant.body }, values);
+    assert(response.response.body.includes(variant.code));
+    assert(!response.response.body.includes(secret));
+    assert(!values.has(configKey));
+  }
+});
+
+test('storage failures expose only a fixed stage code and preserve exactly one done call', () => {
+  for (const [key, code] of [[nonceKey, 'NONCE_INVALIDATE_FAILED'],
+    ['MKC_PTB_ACTIVE_SESSION_V1', 'SESSION_RESET_FAILED'], [configKey, 'CONFIG_WRITE_FAILED']]) {
+    const values = new Map(); open(values);
+    const response = save(values, {}, { write(value, name, store) {
+      if (name === key) throw new Error('PRIVATE_EXCEPTION ' + secret);
+      store.set(name, value); return true;
+    } });
+    assert.equal(response.response.status, 500);
+    assert(response.response.body.includes(code));
+    assert(!response.response.body.includes(secret));
+    assert(!response.response.body.includes('PRIVATE_EXCEPTION'));
+  }
+  const values = new Map(); open(values);
+  values.set(nonceKey, 'invalid JSON PRIVATE_EXCEPTION');
+  const response = save(values, { nonce: 'any' });
+  assert(response.response.body.includes('NONCE_READ_FAILED'));
+  assert(!response.response.body.includes('PRIVATE_EXCEPTION'));
 });

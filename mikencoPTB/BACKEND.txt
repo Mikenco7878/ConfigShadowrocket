@@ -1,6 +1,21 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-Trạng thái build 15 — 06/12/2026 (UTC+7)
+Trạng thái backend build 15 / setup build 16 — 06/12/2026 (UTC+7)
+
+Sửa lỗi lưu cấu hình — M2 Build 16
+
+Người dùng mở được trang setup nhưng gửi token gặp thông báo chung "không lưu
+được cấu hình". Chưa có mã lỗi để xác định nguyên nhân trên thiết bị. Build16
+bỏ ghi chuỗi rỗng khi đặt lại nonce/phiên, dùng JSON null và đọc lại từng giá trị
+để xác nhận ghi thật. Form nhận chuỗi hoặc byte ASCII URL-encoded có giới hạn;
+Origin opaque/null vẫn bắt buộc nonce hợp lệ. Token được bỏ khoảng trắng ở hai
+đầu khi copy. Trang hiện Setup Build 16 và mã lỗi cố định nếu chưa lưu được.
+Log [MKC-PTB-SETUP] chỉ gồm build/state, không ghi token/body/exception/storage.
+Setup không gọi backend. Bản sửa này không cần deploy lại Render nếu backend15
+đã chạy; cập nhật riêng module M2 bên dưới và tải lại script setup.
+Mở mới http://mkc-ptb-setup.invalid/, kiểm tra Setup Build 16 rồi nhập lại token.
+Nếu lỗi, chỉ gửi mã lỗi hiển thị hoặc dòng [MKC-PTB-SETUP], không gửi token.
+Evidence: evidence/20261206-setup-save-error.json.
 
 UI build13 đã được người dùng xác nhận chọn/chụp được. Log mới xác nhận POST
 /generateFilteredImage có data.filter_id, data.image_url, data.prompt; response
@@ -21,13 +36,13 @@ Các bước thử trên Render và iPhone
    {"status":"ok","active":0,"build":"20261206_m0_m1_15"}
    active có thể khác0 khi đang xử lý. Nếu service ngủ, mở health trước khi chụp.
 
-2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build15,
+2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build16,
    tải lại script, tắt các bản M2 trùng. Giữ HTTPS Decryption/MITM cho đúng hai
    host Locket trong module; không cần MITM host Render hoặc trang setup HTTP.
    Tắt remoteLK.module/update.module nếu đang bật: chúng có rewrite cùng
    generateFilteredImage sang backend khác. Tắt locketest.module khi thử M2
    để tránh request hook trùng. Không cần sửa hoặc xóa các file đó.
-   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_15
+   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_16
 
 3. Khi Shadowrocket đang bật, nhập chính xác vào Safari:
    http://mkc-ptb-setup.invalid/
@@ -37,7 +52,8 @@ Các bước thử trên Render và iPhone
    Copy IMAGE_API_TOKEN từ Environment của Render vào ô mật khẩu rồi bấm Lưu.
    Token chỉ ghi vào $persistentStore; form không gọi mạng hoặc log/hiển thị lại
    giá trị. Không gửi token vào chat/Git, không dùng token Locket thay thế.
-   Lưu cấu hình sẽ bắt đầu phiên mới. Nonce form có hạn mười phút.
+   Lưu cấu hình sẽ bắt đầu phiên mới. Nonce form có hạn mười phút. Chỉ hiện
+   "Đã lưu cấu hình" khi đọc lại được đúng cấu hình vừa ghi trong storage.
 
 4. Locket > Photobooth MKC > Noel 4 ảnh, chụp một lần. Nếu profile tương thích,
    preview hiện xác nhận1/4; bấm X có sẵn để về camera rồi chụp tiếp. Ảnh thứ tư
@@ -136,6 +152,13 @@ DNS/private IP/redirect/MIME/size/cancel, setup không phát tán token, module 
 JSON hỏng/rỗng. Có GET khung PNG công khai của chính repo qua downloader thật;
 không dùng ảnh/token production. Chưa xác minh M2, setup hoặc profile trên
 iPhone; không tuyên bố đã sửa xong401 native.
+
+Kiểm thử setup build16: thêm sáu ca cho storage từ chối chuỗi rỗng, write trả
+false/undefined nhưng đã ghi, write báo thành công nhưng không ghi, byte body,
+Origin null cần nonce, lỗi form/storage chỉ lộ mã cố định. Test setup PASS9/9;
+toàn bộ suite PASS71/71, cú pháp ba file JS/CJS sửa đổi PASS3/3;
+chưa xác minh bản sửa lưu cấu hình trên iPhone. Nguyên nhân thực tế còn chờ mã
+lỗi nếu bản mới vẫn không lưu được.
 
 Rollback
 

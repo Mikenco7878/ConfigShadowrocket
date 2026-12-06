@@ -1,5 +1,20 @@
 Photobooth MKC — M0 + M1
 
+## Lưu token — M2 setup build 16 (06/12/2026, UTC+7)
+
+Người dùng mở được trang setup nhưng sau khi nhập token nhận thông báo chung
+không lưu được cấu hình. Chưa xác định lỗi form hay storage trên thiết bị.
+Build16 chỉ sửa setup: bỏ ghi chuỗi rỗng, xác nhận ghi bằng đọc lại, hỗ trợ
+form byte ASCII URL-encoded, trim token, hiển thị mã lỗi và log cố định
+[MKC-PTB-SETUP]. Không log token/body/storage/exception, không gọi mạng.
+Bridge xử lý ảnh và backend vẫn build15, UI build13. Nếu backend15 đã deploy
+thì không cần deploy lại Render cho bản sửa này. Hướng dẫn hiện tại: BACKEND.txt.
+
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_16
+Thay M2 cũ, tải lại script, mở mới http://mkc-ptb-setup.invalid/ và kiểm tra
+Setup Build 16 rồi nhập token. Nếu còn lỗi chỉ gửi mã lỗi hoặc log setup.
+Test setup PASS9/9; iPhone chưa kiểm thử bản sửa. Các phần dưới là lịch sử.
+
 ## Kết nối URL ảnh — M2/M1 build 15 (06/12/2026, UTC+7)
 
 Trạng thái hiện tại: UI build13 chọn/chụp được; log người dùng có POST
