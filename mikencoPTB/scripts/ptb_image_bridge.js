@@ -6,6 +6,7 @@
   var SESSION_KEY = "MKC_PTB_ACTIVE_SESSION_V1";
   var TEMPLATE_ID = "mkc_ptb_noel_4";
   var finished = false, config, request, selected = false, watchdog, backendStatus = null, backendCode = null;
+  var backendPhase = "none", transportError = null, bodyKind = null, started = Date.now();
 
   function finish(value) {
     if (finished) return;
@@ -13,10 +14,48 @@
     if (watchdog !== undefined && typeof clearTimeout === "function") clearTimeout(watchdog);
     $done(value);
   }
-  function label(state, received) {
-    try { console.log("[MKC-PTB-BRIDGE] " + JSON.stringify({ build: "20261206_m0_m1_15", state: state,
+  function record(state, received) {
+    var value = { build: "20261206_m0_m1_17", state: state, recorded_at: new Date().toISOString(),
       received: typeof received === "number" ? received : null,
-      backend_http_status: backendStatus, backend_error_code: backendCode })); } catch (ignored) {}
+      backend_http_status: backendStatus, backend_error_code: backendCode,
+      phase: backendPhase, transport_error: transportError, response_body_kind: bodyKind,
+      elapsed_ms: Math.max(0, Math.min(60000, Date.now() - started)) };
+    // A private status page can read this fixed metadata without console access.
+    if (selected && typeof $persistentStore !== "undefined") {
+      try { $persistentStore.write(JSON.stringify(value), "MKC_PTB_LAST_BRIDGE_V1"); } catch (ignored) {}
+    }
+    return value;
+  }
+  function label(state, received) {
+    var value = record(state, received);
+    try { console.log("[MKC-PTB-BRIDGE] " + JSON.stringify(value)); } catch (ignored) {}
+  }
+  function errorClass(error) {
+    var message = typeof error === "string" ? error : error && typeof error.message === "string" ? error.message : "";
+    message = message.slice(0, 1024);
+    if (/timeout|timed.?out|(?:^|\D)-1001\b/i.test(message)) return "timeout";
+    if (/dns|resolve|host.?not.?found|(?:^|\D)-100[36]\b/i.test(message)) return "dns";
+    if (/tls|ssl|certificate|(?:^|\D)-120[0-6]\b/i.test(message)) return "tls";
+    if (/offline|not.?connected|(?:^|\D)-1009\b/i.test(message)) return "offline";
+    return "network_error";
+  }
+  function responseText(data) {
+    if (typeof data === "string") { bodyKind = "string"; if (data.length > 16384) return null; return data; }
+    if (data === undefined || data === null) { bodyKind = "missing"; return null; }
+    var bytes;
+    if (typeof ArrayBuffer !== "undefined" && Object.prototype.toString.call(data) === "[object ArrayBuffer]") {
+      bodyKind = "arraybuffer"; bytes = new Uint8Array(data);
+    } else if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(data)) {
+      bodyKind = "typed_array"; bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    } else { bodyKind = typeof data === "object" ? "object" : "other"; return null; }
+    if (bytes.length > 16384) return null;
+    // MKC control responses contain ASCII JSON and encoded URLs, never pixels.
+    var text = "";
+    for (var i = 0; i < bytes.length; i++) {
+      if (bytes[i] > 127) return null;
+      text += String.fromCharCode(bytes[i]);
+    }
+    return text;
   }
   function fail(state) {
     label(state);
@@ -40,26 +79,35 @@
   }
   function post(path, payload, callback) {
     backendStatus = null; backendCode = null;
+    transportError = null; bodyKind = null;
+    backendPhase = /\/photos$/.test(path) ? "capture" : "create_session";
+    record("backend_request");
     try {
       $httpClient.post({ url: config.backend_origin + path, timeout: /\/photos$/.test(path) ? 35 : 10,
         headers: { "Authorization": "Bearer " + config.backend_token, "Content-Type": "application/json" },
         body: JSON.stringify(payload) }, function (error, response, data) {
         if (finished) return;
         try {
-          if (error || !response || typeof data !== "string" || data.length > 16384) return fail("backend_error");
-          var status = Number(response.status || response.statusCode);
-          backendStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : null;
-          var body = JSON.parse(data);
+          var match = response && /^(?:HTTP\/\d(?:\.\d)?\s+)?([1-5][0-9]{2})(?:\s|$)/.exec(String(response.status || response.statusCode || ""));
+          backendStatus = match ? Number(match[1]) : null;
+          var text = responseText(data);
+          if (error) { transportError = errorClass(error); return fail("backend_transport_error"); }
+          if (!response) return fail("backend_response_missing");
+          if (text === null) return fail("backend_body_unsupported");
+          var body;
+          try { body = JSON.parse(text); } catch (ignored) { return fail("backend_invalid_json"); }
           var code = body && body.error && body.error.code;
           var knownCodes = ["UNAUTHORIZED", "SESSIONS_NOT_CONFIGURED", "SESSION_NOT_FOUND", "SESSION_COMPLETE", "SESSION_BUSY", "SERVER_BUSY", "SESSION_MEMORY_LIMIT", "IMAGE_URL_NOT_ALLOWED", "IMAGE_DOWNLOAD_FAILED", "IMAGE_DOWNLOAD_TIMEOUT", "UNSUPPORTED_IMAGE_SOURCE", "IMAGE_TOO_LARGE", "INVALID_INPUT", "INTERNAL_ERROR"];
           backendCode = typeof code === "string" && knownCodes.indexOf(code) !== -1 ? code : null;
-          callback(status, body);
+          callback(backendStatus, body);
         } catch (ignored) { fail("backend_error"); }
       });
-    } catch (ignored) { fail("backend_error"); }
+    } catch (error) { transportError = errorClass(error); fail("backend_transport_error"); }
   }
   function remember(state) {
-    if ($persistentStore.write(JSON.stringify(state), SESSION_KEY) === false) throw new Error("Session persistence failed");
+    var value = JSON.stringify(state);
+    $persistentStore.write(value, SESSION_KEY);
+    if ($persistentStore.read(SESSION_KEY) !== value) throw new Error("Session persistence failed");
   }
 
   try {

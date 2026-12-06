@@ -513,11 +513,11 @@ test('module regexes match only intended hosts/paths; attributes and local scrip
         assert(line.includes('timeout=60'));
       }
       if (name === 'mkc_ptb_setup') {
-        for (const url of ['http://mkc-ptb-setup.invalid', 'http://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid/save']) assert(regex.test(url));
-        for (const url of ['https://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid.evil/', 'http://mkc-ptb-setup.invalid/save?x=1']) assert(!regex.test(url));
+        for (const url of ['http://mkc-ptb-setup.invalid', 'http://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid/save', 'http://mkc-ptb-setup.invalid/status', 'http://mkc-ptb-setup.invalid/status?code=SAVED']) assert(regex.test(url));
+        for (const url of ['https://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid.evil/', 'http://mkc-ptb-setup.invalid/save?x=1', 'http://mkc-ptb-setup.invalid/status?token=SECRET', 'http://mkc-ptb-setup.invalid/status/extra']) assert(!regex.test(url));
         assert(line.includes('max-size=8192'));
-        assert(scriptUrl.endsWith('ptb_backend_setup.js?v=20261206_m0_m1_16'));
-        assert(text.includes('# Build: 20261206_m0_m1_16'));
+        assert(scriptUrl.endsWith('ptb_backend_setup.js?v=20261206_m0_m1_17'));
+        assert(text.includes('# Build: 20261206_m0_m1_17'));
         assert(text.includes('mkc-ptb-setup.invalid = 198.18.0.1'));
       }
     }

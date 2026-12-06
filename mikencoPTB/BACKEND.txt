@@ -1,8 +1,45 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-Trạng thái backend build 15 / setup build 16 — 06/12/2026 (UTC+7)
+Trạng thái backend build 15 / M2 setup và bridge build 17 — 06/12/2026 (UTC+7)
 
-Sửa lỗi lưu cấu hình — M2 Build 16
+Chẩn đoán không cần console — Build 17
+
+Người dùng xác nhận Safari hiện nguyên nội dung form sau bấm Lưu, chưa xác
+nhận kết quả lưu. Log bridge15 lúc21:19:21 ghi backend_error, HTTP status/code
+đều null. Code15 đã đi qua kiểm tra cấu hình và gọi HTTP, nhưng log chưa phân
+biệt lỗi mạng/no response/kiểu body. Không kết luận đã nhận ảnh hoặc lỗi ghép.
+GET trực tiếp /healthz hiện200/ok/build20261206_m0_m1_15; backend đã cập nhật.
+Evidence: evidence/20261206-bridge-no-http-status.json.
+
+M2 Build17 thêm http://mkc-ptb-setup.invalid/status. Đây là trang GET chỉ đọc
+metadata an toàn từ storage, không gọi backend và không hiện token/nonce/ảnh.
+Sau POST lưu token, script trả303 tới GET status với mã kết quả cố định; không
+render body POST hoặc đặt token/nonce vào URL. Việc iPhone nhận redirect vẫn
+cần kiểm thử. Nếu Safari chưa chuyển trang, mở trực tiếp URL /status trên.
+
+JSON status có setup_build, configuration, setup_result, last_capture:
+- configuration=stored: cấu hình đúng định dạng đang ở local; chưa chứng minh
+  token được Render chấp nhận. missing/invalid/unavailable: cần sửa bước setup.
+- setup_result=SAVED: đọc lại được cấu hình. not_observed khi mở /status trực
+  tiếp là bình thường. Query code=SAVED không thể xác nhận cấu hình nếu chưa có.
+- last_capture=null: chưa đọc được metadata capture từ bridge17. Không coi đây
+  là bằng chứng request native thành công/thất bại. Kiểm tra script/version.
+- last_capture.phase=create_session/capture: bước tạo phiên/gửi ảnh.
+- backend_http_status/code: status thật và code trong allowlist nếu đọc được.
+- transport_error: timeout/dns/tls/offline/network_error, không chứa exception.
+- response_body_kind: string/arraybuffer/typed_array/missing/object/other.
+- recorded_at: mốc UTC của metadata; elapsed_ms giới hạn0–60000; received=1–4.
+  recorded_at giúp phân biệt lần chụp mới với kết quả cũ.
+
+Chỉ copy JSON status sau một lần chụp Noel để gửi kiểm tra; không copy form.
+Bridge17 ghi status trước kiểm tra body, nhận ASCII JSON byte có giới hạn16KiB
+và status line HTTP. Snapshot chỉ chứa enum/số/time; lưu snapshot lỗi không làm
+hỏng capture. Không tăng timeout khi chưa xác định bước nào chậm.
+Đợt này không đổi backend/Render. Chỉ cập nhật M2 và tải lại hai script của M2.
+Main UI13 và M1 debug15 giữ nguyên; M1 có thể tắt khi thử riêng PTB.
+Kiểm thử: PASS79/79, cú pháp năm file JS/CJS sửa đổi PASS5/5; iPhone chưa xác minh.
+
+Lịch sử sửa lỗi lưu cấu hình — M2 Build 16
 
 Người dùng mở được trang setup nhưng gửi token gặp thông báo chung "không lưu
 được cấu hình". Chưa có mã lỗi để xác định nguyên nhân trên thiết bị. Build16
@@ -36,13 +73,13 @@ Các bước thử trên Render và iPhone
    {"status":"ok","active":0,"build":"20261206_m0_m1_15"}
    active có thể khác0 khi đang xử lý. Nếu service ngủ, mở health trước khi chụp.
 
-2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build16,
+2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build17,
    tải lại script, tắt các bản M2 trùng. Giữ HTTPS Decryption/MITM cho đúng hai
    host Locket trong module; không cần MITM host Render hoặc trang setup HTTP.
    Tắt remoteLK.module/update.module nếu đang bật: chúng có rewrite cùng
    generateFilteredImage sang backend khác. Tắt locketest.module khi thử M2
    để tránh request hook trùng. Không cần sửa hoặc xóa các file đó.
-   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_16
+   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_17
 
 3. Khi Shadowrocket đang bật, nhập chính xác vào Safari:
    http://mkc-ptb-setup.invalid/
@@ -52,15 +89,17 @@ Các bước thử trên Render và iPhone
    Copy IMAGE_API_TOKEN từ Environment của Render vào ô mật khẩu rồi bấm Lưu.
    Token chỉ ghi vào $persistentStore; form không gọi mạng hoặc log/hiển thị lại
    giá trị. Không gửi token vào chat/Git, không dùng token Locket thay thế.
-   Lưu cấu hình sẽ bắt đầu phiên mới. Nonce form có hạn mười phút. Chỉ hiện
-   "Đã lưu cấu hình" khi đọc lại được đúng cấu hình vừa ghi trong storage.
+   Lưu cấu hình sẽ bắt đầu phiên mới. Nonce form có hạn mười phút. Sau bấm Lưu,
+   trang chuyển sang JSON status: configuration=stored và setup_result=SAVED
+   khi đọc lại được đúng cấu hình. Nếu còn hiện form, tự mở URL /status ở trên.
 
 4. Locket > Photobooth MKC > Noel 4 ảnh, chụp một lần. Nếu profile tương thích,
    preview hiện xác nhận1/4; bấm X có sẵn để về camera rồi chụp tiếp. Ảnh thứ tư
    trả PNG ghép khung. Đây là tiêu chí kiểm thử, chưa phải kết quả đã xác nhận.
    Cần chọn lại Noel nếu client tự bỏ filter khi đóng preview.
 
-5. Nếu lỗi, gửi dòng runtime [MKC-PTB-BRIDGE], không gửi body/token/URL ảnh:
+5. Nếu lỗi, mở http://mkc-ptb-setup.invalid/status và gửi JSON metadata trên đó;
+   hoặc gửi dòng runtime [MKC-PTB-BRIDGE]. Không gửi body/token/URL ảnh:
    configuration_missing: kiểm tra setup và tải script.
    backend_http_status=401, backend_error_code=UNAUTHORIZED: token MKC sai.
    IMAGE_URL_NOT_ALLOWED: nguồn chưa được cho phép; dùng M1 để phân loại.

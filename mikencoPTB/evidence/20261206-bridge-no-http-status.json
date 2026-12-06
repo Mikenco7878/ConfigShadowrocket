@@ -1,0 +1,35 @@
+{
+  "source": "user-reported-Safari-result-runtime-bridge-log-and-public-health-check",
+  "date": "2026-12-06",
+  "timezone": "Asia/Bangkok",
+  "setup": {
+    "reported_build": "20261206_m0_m1_16",
+    "post_result": "Safari displays the submitted form body",
+    "save_success_confirmed": false,
+    "form_body_collected_in_repo": false,
+    "token_collected_in_repo": false
+  },
+  "capture": {
+    "reported_ui": "Longer wait, then cannot apply filter",
+    "time_as_reported": "21:19:21.533",
+    "bridge_build": "20261206_m0_m1_15",
+    "state": "backend_error",
+    "received": null,
+    "backend_http_status": null,
+    "backend_error_code": null,
+    "exact_failure_stage_verified": false,
+    "backend_received_image_verified": false
+  },
+  "backend_health": {
+    "origin": "https://mkc-photobooth.onrender.com",
+    "status": 200,
+    "body": { "status": "ok", "active": 0, "build": "20261206_m0_m1_15" },
+    "authenticated_image_request_sent_by_agent": false
+  },
+  "candidate_build": "20261206_m0_m1_17",
+  "candidate_device_verified": false,
+  "new_status_page_contains_only_allowlisted_metadata": true,
+  "local_tests_passed": 79,
+  "changed_syntax_files_passed": 5,
+  "backend_runtime_changed": false
+}

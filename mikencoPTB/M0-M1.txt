@@ -1,5 +1,23 @@
 Photobooth MKC — M0 + M1
 
+## Trạng thái capture không cần console — M2 build 17 (06/12/2026, UTC+7)
+
+Safari của người dùng hiện nội dung form sau Lưu, không phải mã lỗi của setup.
+Log bridge15 có backend_error với HTTP/code null; chưa phân biệt lỗi mạng và
+body trả về. Health Render đã trả build15/ok. Xem evidence/20261206-bridge-no-http-status.json.
+
+Build17 chỉ sửa M2: POST save chuyển303 sang GET, thêm trang status chỉ đọc
+http://mkc-ptb-setup.invalid/status, ghi phase/status/error class/body kind/time
+của capture để xem ở Safari. Không hiện token/nonce/session_id/URL ảnh/payload.
+Backend vẫn build15, không cần deploy Render cho thay đổi này. Không nối API AI.
+
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_17
+Thay M2 cũ, tải lại cả setup và bridge, mở trang gốc kiểm tra Setup Build17.
+Lưu token hiện tại, kiểm tra configuration=stored, chụp Noel một ảnh rồi mở
+/status và gửi JSON trên đó. Gửi metadata status, không copy nội dung form.
+PASS79/79, cú pháp5/5; chưa có kết quả iPhone cho bản mới. Chi tiết: BACKEND.txt.
+Các mục build16 trở xuống là lịch sử.
+
 ## Lưu token — M2 setup build 16 (06/12/2026, UTC+7)
 
 Người dùng mở được trang setup nhưng sau khi nhập token nhận thông báo chung

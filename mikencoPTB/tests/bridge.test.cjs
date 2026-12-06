@@ -223,3 +223,80 @@ test('an observed unconfigured MKC capture stops locally instead of reaching the
   assert.equal(result.calls.length, 0);
   assert.equal(JSON.parse(result.logs[0].slice('[MKC-PTB-BRIDGE] '.length)).state, 'configuration_missing');
 });
+
+test('transport failures persist only a fixed error class and the current backend phase', async () => {
+  for (const [message, expected] of [
+    ['The request timed out PRIVATE_NATIVE', 'timeout'], ['NSURLErrorDomain Code=-1001 PRIVATE_NATIVE', 'timeout'],
+    ['Could not resolve host PRIVATE_NATIVE', 'dns'], ['Code=-1003 PRIVATE_NATIVE', 'dns'],
+    ['TLS certificate failure PRIVATE_NATIVE', 'tls'], ['Code=-1202 PRIVATE_NATIVE', 'tls'],
+    ['Device offline PRIVATE_NATIVE', 'offline'], ['Code=-1009 PRIVATE_NATIVE', 'offline'],
+    ['Unknown connection failure PRIVATE_NATIVE', 'network_error']
+  ]) {
+    const result = execute({ post: (options, callback) => callback(new Error(message)) });
+    await result.done;
+    const snapshot = JSON.parse(result.values.get('MKC_PTB_LAST_BRIDGE_V1'));
+    assert.equal(snapshot.state, 'backend_transport_error');
+    assert.equal(snapshot.phase, 'create_session');
+    assert.equal(snapshot.transport_error, expected);
+    assert.equal(snapshot.backend_http_status, null);
+    assert.equal(snapshot.response_body_kind, 'missing');
+    assert(Number.isFinite(Date.parse(snapshot.recorded_at)));
+    assert(!JSON.stringify(snapshot).includes('PRIVATE'));
+    assert(!JSON.stringify(snapshot).includes(profile.backend_token));
+    assert(!result.logs.join('').includes('PRIVATE'));
+  }
+});
+
+test('bounded byte JSON and status lines are accepted without losing response status metadata', async () => {
+  const result = execute({ post: (options, callback, index) => {
+    const text = JSON.stringify(index === 1 ? { session_id: sessionId, template_id: id,
+      expires_at: new Date(Date.now() + 60000).toISOString() } : receipt());
+    const bytes = Uint8Array.from(Buffer.from(text));
+    callback(null, { status: index === 1 ? 'HTTP/1.1 201 Created' : 'HTTP/1.1 200 OK' }, index === 1 ? bytes : bytes.buffer);
+  } });
+  await result.done;
+  assert.equal(result.results[0].response.status, 200);
+  const snapshot = JSON.parse(result.values.get('MKC_PTB_LAST_BRIDGE_V1'));
+  assert.equal(snapshot.state, 'captured');
+  assert.equal(snapshot.phase, 'capture');
+  assert.equal(snapshot.backend_http_status, 200);
+  assert.equal(snapshot.response_body_kind, 'arraybuffer');
+  assert.equal(snapshot.received, 1);
+});
+
+test('missing response, unsupported body and invalid JSON have separate safe outcomes', async () => {
+  for (const [response, data, state, status] of [
+    [null, '', 'backend_response_missing', null],
+    [{ status: 502 }, { private: 'PRIVATE_VALUE' }, 'backend_body_unsupported', 502],
+    [{ status: 502 }, 'PRIVATE_INVALID_JSON', 'backend_invalid_json', 502],
+    [{ status: 502 }, 'x'.repeat(16385), 'backend_body_unsupported', 502]
+  ]) {
+    const result = execute({ post: (options, callback) => callback(null, response, data) });
+    await result.done;
+    assert.equal(result.results[0].response.status, 503);
+    const snapshot = JSON.parse(result.values.get('MKC_PTB_LAST_BRIDGE_V1'));
+    assert.equal(snapshot.state, state);
+    assert.equal(snapshot.backend_http_status, status);
+    assert(!JSON.stringify(snapshot).includes('PRIVATE'));
+  }
+});
+
+test('diagnostic storage failures cannot break a capture and actual session read-back is required', async () => {
+  for (const loseSession of [false, true]) {
+    const values = new Map();
+    const result = execute({ values, extra: { $persistentStore: {
+      read: key => values.get(key), write: (value, key) => {
+        if (key === 'MKC_PTB_LAST_BRIDGE_V1') throw new Error('PRIVATE_DIAGNOSTIC_FAILURE');
+        if (!(loseSession && key === sessionKey)) values.set(key, value);
+        return false;
+      }
+    } }, post: (options, callback, index) => callback(null, { status: index === 1 ? 201 : 200 }, JSON.stringify(index === 1 ? {
+      session_id: sessionId, template_id: id, expires_at: new Date(Date.now() + 60000).toISOString()
+    } : receipt())) });
+    await result.done;
+    assert.equal(result.results.length, 1);
+    assert.equal(result.results[0].response.status, loseSession ? 503 : 200);
+    assert.equal(result.calls.length, loseSession ? 1 : 2);
+    assert(!result.logs.join('').includes('PRIVATE'));
+  }
+});

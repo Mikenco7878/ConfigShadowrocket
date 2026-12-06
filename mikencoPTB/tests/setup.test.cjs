@@ -24,12 +24,19 @@ function run(request, values = new Map(), storage = true, options = {}) {
     assert(log.startsWith('[MKC-PTB-SETUP] '));
     const label = JSON.parse(log.slice('[MKC-PTB-SETUP] '.length));
     assert.deepEqual(Object.keys(label).sort(), ['build', 'state']);
-    assert.equal(label.build, '20261206_m0_m1_16');
+    assert.equal(label.build, '20261206_m0_m1_17');
     assert(/^[A-Z_]+$|^(?:page_ready|saved)$/.test(label.state));
     assert(!log.includes(secret));
     assert(!log.includes('PRIVATE_EXCEPTION'));
   }
   if (options.trace) options.trace.push(...logs);
+  if (done[0].response && done[0].response.status === 303 && !options.returnRedirect) {
+    assert.equal(done[0].response.body, '');
+    const url = done[0].response.headers.Location;
+    assert(/^http:\/\/mkc-ptb-setup\.invalid\/status\?code=[A-Z_]+$/.test(url));
+    assert(!url.includes(secret));
+    return run({ url, method: 'GET' }, values, storage, { ...options, returnRedirect: true });
+  }
   return done[0];
 }
 function open(values) { return run({ url: origin + '/', method: 'GET' }, values); }
@@ -59,6 +66,77 @@ test('local setup saves only owner configuration and never echoes or transmits i
   assert.equal(config.response_template.result.outputUrl, '$MKC_PREVIEW_URL');
   assert.equal(values.get('MKC_PTB_ACTIVE_SESSION_V1'), 'null');
   assert.equal(save(values, { nonce: 'replayed' }).response.status, 403);
+});
+
+test('POST results redirect to a separate safe GET without a token or nonce in the URL or body', () => {
+  const values = new Map(); open(values);
+  const nonce = JSON.parse(values.get(nonceKey)).value;
+  const response = save(values, {}, { returnRedirect: true }).response;
+  assert.equal(response.status, 303);
+  assert.equal(response.body, '');
+  assert.equal(response.headers.Location, origin + '/status?code=SAVED');
+  assert(!JSON.stringify(response).includes(secret));
+  assert(!JSON.stringify(response).includes(nonce));
+  const result = run({ url: response.headers.Location, method: 'GET' }, values).response;
+  assert.equal(result.status, 200);
+  assert.equal(JSON.parse(result.body).configuration, 'stored');
+  assert.equal(JSON.parse(result.body).setup_result, 'SAVED');
+});
+
+test('status is read-only and exposes only allowlisted metadata from private storage', () => {
+  const values = new Map(); open(values); save(values);
+  values.set('MKC_PTB_LAST_BRIDGE_V1', JSON.stringify({ build: secret, state: 'backend_transport_error',
+    phase: secret, transport_error: secret, response_body_kind: secret, backend_http_status: 999,
+    backend_error_code: secret, received: -1, elapsed_ms: 999999,
+    token: secret, image_url: 'https://private.invalid/' + secret }));
+  const before = [...values];
+  const response = run({ url: origin + '/status', method: 'GET' }, values).response;
+  const status = JSON.parse(response.body);
+  assert.equal(status.setup_build, '20261206_m0_m1_17');
+  assert.equal(status.configuration, 'stored');
+  assert.equal(status.last_capture.state, 'backend_transport_error');
+  assert.equal(status.last_capture.build, 'unknown');
+  assert.equal(status.last_capture.backend_http_status, null);
+  assert.equal(status.last_capture.backend_error_code, null);
+  assert.equal(status.last_capture.transport_error, null);
+  assert(!response.body.includes(secret));
+  assert(!response.body.includes('private.invalid'));
+  assert.deepEqual([...values], before);
+});
+
+test('a saved query parameter cannot claim that a missing or invalid configuration was stored', () => {
+  for (const value of [undefined, '{PRIVATE_EXCEPTION', JSON.stringify({ backend_token: secret })]) {
+    const values = new Map();
+    if (value !== undefined) values.set(configKey, value);
+    const response = run({ url: origin + '/status?code=SAVED', method: 'GET' }, values).response;
+    assert.equal(response.status, 500);
+    assert.equal(JSON.parse(response.body).setup_result, 'CONFIG_VERIFY_FAILED');
+    assert(!response.body.includes(secret));
+    assert(!response.body.includes('PRIVATE_EXCEPTION'));
+  }
+});
+
+test('status reads the bridge outcome across scripts without revealing credentials or native fields', () => {
+  const values = new Map(); open(values); save(values);
+  const result = [];
+  const bridge = fs.readFileSync(path.join(__dirname, '../scripts/ptb_image_bridge.js'), 'utf8');
+  vm.runInNewContext(bridge, {
+    $request: { url: 'https://api.locketcamera.com/generateFilteredImage', method: 'POST',
+      headers: { 'User-Agent': 'Locket/TEST', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: { filter_id: 'mkc_ptb_noel_4', image_url: 'https://images.example.test/PRIVATE' } }) },
+    $persistentStore: { read: key => values.get(key), write: (value, key) => { values.set(key, value); return true; } },
+    $httpClient: { post: (options, callback) => callback(null, { status: 401 }, JSON.stringify({ error: { code: 'UNAUTHORIZED', message: secret } })) },
+    console: { log() {} }, $done: value => result.push(value)
+  }, { timeout: 1000 });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].response.status, 503);
+  const response = run({ url: origin + '/status', method: 'GET' }, values).response;
+  const status = JSON.parse(response.body);
+  assert.equal(status.last_capture.phase, 'create_session');
+  assert.equal(status.last_capture.backend_http_status, 401);
+  assert.equal(status.last_capture.backend_error_code, 'UNAUTHORIZED');
+  assert(!response.body.includes(secret));
+  assert(!response.body.includes('PRIVATE'));
 });
 
 test('wrong nonce, expired setup and cross-origin forms cannot set credentials', () => {

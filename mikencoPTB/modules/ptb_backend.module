@@ -1,7 +1,7 @@
 #!name=MKC PTB Backend Bridge (M2)
-#!desc=Build 16. Updated: 21:06:37 06/12/2026 (UTC+7). Local setup uses verified non-empty storage writes and fixed error codes. Image bridge remains Build 15; device testing required.
-# Build: 20261206_m0_m1_16
-# Updated: 21:06:37 06/12/2026 (UTC+7)
+#!desc=Build 17. Updated: 21:33:14 06/12/2026 (UTC+7). Local status page and POST-to-GET setup result. Bridge records bounded transport metadata; device testing required.
+# Build: 20261206_m0_m1_17
+# Updated: 21:33:14 06/12/2026 (UTC+7)
 
 # Keep mkc.sgmodule enabled for the catalog. Other filters pass through.
 # Disable other modules rewriting generateFilteredImage while testing this bridge.
@@ -9,8 +9,8 @@
 # Session creation has a 10s HTTP timeout; captures 35s; a 55s watchdog bounds the flow.
 [Script]
 # Virtual local setup page; form data is handled by this script, never forwarded.
-mkc_ptb_setup = type=http-request,pattern=^http:\/\/mkc-ptb-setup\.invalid(?:\/(?:save|favicon\.ico)?)?$,requires-body=true,max-size=8192,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_backend_setup.js?v=20261206_m0_m1_16
-mkc_ptb_backend = type=http-request,pattern=^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$,requires-body=true,max-size=8388608,timeout=60,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_bridge.js?v=20261206_m0_m1_15
+mkc_ptb_setup = type=http-request,pattern=^http:\/\/mkc-ptb-setup\.invalid(?:\/(?:save|favicon\.ico|status(?:\?code=[A-Z_]+)?)?)?$,requires-body=true,max-size=8192,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_backend_setup.js?v=20261206_m0_m1_17
+mkc_ptb_backend = type=http-request,pattern=^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$,requires-body=true,max-size=8388608,timeout=60,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_bridge.js?v=20261206_m0_m1_17
 
 [Rule]
 DOMAIN,mkc-ptb-setup.invalid,DIRECT
