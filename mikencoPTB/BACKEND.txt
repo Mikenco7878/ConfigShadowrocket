@@ -1,6 +1,42 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-Trạng thái backend15 / M2 và các script xử lý chính19 — 07/12/2026 (UTC+7)
+Trạng thái backend15 / M2 và các script xử lý chính20 — 07/12/2026 (UTC+7)
+
+Khôi phục bước đọc kết quả bị502 — Build 20
+
+Status người dùng ghi nhận capture19/HTTP200/received4/6349ms, rồi return nhận
+HTTP502 sau317ms. Đã khoanh vùng ở request đọc kết quả; chưa xác định502 do
+gateway nào hoặc Host/framing có phải nguyên nhân thực trên thiết bị không.
+Evidence: evidence/20261207-return-502.json.
+
+Build20 đặt Host=mkc-photobooth.onrender.com và Content-Length=0 cho GET rewrite
+body rỗng. Các header gốc không được sao chép. Test gateway local cho thấy bộ
+header cũ bị mô hình từ chối502, bộ mới qua200; đây là mô phỏng kiểm tra header,
+không phải bằng chứng tái hiện đúng gateway của iPhone.
+
+Nếu GET này vẫn502, return hook đọc lại đúng phiên bằng $httpClient.get, cùng
+đường đã hoạt động trong /preview. Chỉ dùng token MKC local với origin cố định;
+không gửi auth/cookie gốc, không gửi lại ảnh và không tăng ô. Chỉ áp envelope
+khi lần đọc trả200, đúng phiên/template/tiến độ/nguồn PNG và pending chưa hết
+hạn. HTTP401/404/405 của request ban đầu không được tự động coi là thành công.
+Lỗi mạng/xác thực/receipt trong readback đều trả lỗi; không giả ảnh thành công.
+Readback timeout6s, watchdog8s trong module10s; callback trễ không gọi done lại.
+
+/status thêm request_origin_class, request_method, request_host_class,
+upstream_content_type và upstream_error_code trong allowlist; đây là context
+script nhìn thấy, không phải chứng cứ địa chỉ TCP/SNI thực. Không log giá trị
+header/body/error message. http_status giữ status của request chuyển tiếp;
+readback_http_status là status lần đọc kiểm chứng. Vì vậy applied với
+http_status502 và readback_http_status200 là khôi phục thành công ở response
+hook, chưa chứng minh Locket đã hiển thị ảnh. readback_error là kiểm chứng lỗi.
+
+Thử bằng cách thay M2, tải lại ba script, giữ MITM Render và token đã lưu;
+không deploy Render. Chụp một ảnh Noel rồi gửi JSON /status nếu vẫn lỗi.
+Profile JSON vẫn giữ nguyên để không thay đồng thời schema. Cần thử trên iPhone.
+Kiểm thử local PASS97/97, cú pháp PASS7/7. Có HTTP loopback thật đọc phiên và PNG
+sau carrier502, giữ received=1; không dùng ảnh hoặc token production.
+
+Lịch sử thử đường trả kết quả qua HTTP thực — Build 19
 
 Thử đường trả kết quả qua HTTP thực — Build 19
 
@@ -160,13 +196,13 @@ Các bước thử trên Render và iPhone
    {"status":"ok","active":0,"build":"20261206_m0_m1_15"}
    active có thể khác0 khi đang xử lý. Nếu service ngủ, mở health trước khi chụp.
 
-2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build19,
+2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build20,
    tải lại script, tắt các bản M2 trùng. Giữ HTTPS Decryption/MITM cho đúng hai
    host Locket và host Render trong module; trang setup HTTP không cần MITM.
    Tắt remoteLK.module/update.module nếu đang bật: chúng có rewrite cùng
    generateFilteredImage sang backend khác. Tắt locketest.module khi thử M2
    để tránh request hook trùng. Không cần sửa hoặc xóa các file đó.
-   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_19
+   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_20
 
 3. Khi Shadowrocket đang bật, nhập chính xác vào Safari:
    http://mkc-ptb-setup.invalid/

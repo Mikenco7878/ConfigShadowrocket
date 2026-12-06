@@ -1,5 +1,22 @@
 Photobooth MKC — M0 + M1
 
+## GET trả502 sau capture thành công — M2 build 20 (07/12/2026, UTC+7)
+
+Log người dùng xác nhận capture200/received4 nhưng GET kết quả trả502 sau317ms.
+Backend đã xử lý ảnh, còn lỗi trả kết quả. Nguồn502 và nguyên nhân Host/framing
+chưa xác minh trên thiết bị. Evidence: evidence/20261207-return-502.json.
+
+Build20 đặt Host Render và Content-Length0 cho GET rỗng. Nếu vẫn502, hook đọc
+kiểm chứng đúng phiên qua HTTP client đã dùng trong /preview; chỉ áp envelope
+nếu receipt200 hợp lệ. Không gửi lại ảnh, không tăng ô, không giả auth/image.
+/status thêm context/header type enum và readback_http_status, không lộ giá trị
+header/body/URL/token. applied+readback200 là hook đã khôi phục, chưa phải UI.
+
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_20
+Thay M2, tải lại ba script, giữ MITM Render/token; không deploy backend. Chụp
+một ảnh, nếu còn lỗi gửi JSON /status. PASS97/97, cú pháp7/7; iPhone chưa thử
+bản sửa. Chi tiết: BACKEND.txt. Các mục dưới là lịch sử.
+
 ## HTTP response thực — M2 build 19 (07/12/2026, UTC+7)
 
 Người dùng xác nhận ảnh backend mở được trong Safari; status tiếp theo có

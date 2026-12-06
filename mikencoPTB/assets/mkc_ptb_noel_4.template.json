@@ -39,7 +39,8 @@
     "response_profile": "compatibility-candidate-not-device-verified",
     "capture_device_verified": true,
     "response_profile_device_verified": false,
-    "next_transport_build": "20261206_m0_m1_19",
+    "observed_return_http_status": 502,
+    "next_transport_build": "20261207_m0_m1_20",
     "device_verified": false
   },
   "thumbnail": {

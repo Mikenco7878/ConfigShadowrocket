@@ -314,12 +314,47 @@ test('production captures return a clean marked owner GET and keep synthetic mod
     assert.equal(output.method, 'GET'); assert.equal(output.body, '');
     assert.equal(output.url, own + '/v1/photobooth/sessions/' + sessionId);
     assert.equal(output.headers.Authorization, 'Bearer ' + config.backend_token);
-    assert.deepEqual(Object.keys(output.headers).sort(), ['Accept', 'Authorization', 'X-MKC-PTB-Return']);
+    assert.deepEqual(Object.keys(output.headers).sort(), ['Accept', 'Authorization', 'Content-Length', 'Host', 'X-MKC-PTB-Return']);
     assert(!JSON.stringify(output).includes('PRIVATE_'));
     const pending = JSON.parse(result.values.get('MKC_PTB_PENDING_RETURN_V1'));
     assert.equal(pending.nonce, output.headers['X-MKC-PTB-Return']);
     assert(!pending.body.includes(config.backend_token));
   }
+});
+
+test('rewritten GET carries the target authority and an explicitly empty body across the host change', async t => {
+  const http = require('node:http');
+  const own = 'https://mkc-photobooth.onrender.com';
+  const gateway = http.createServer((input, output) => {
+    // Model a gateway which refuses retained native authority/body framing.
+    if (input.headers.host !== 'mkc-photobooth.onrender.com' || input.headers['content-length'] !== '0') {
+      output.writeHead(502).end('Incorrect upstream routing or framing'); return;
+    }
+    assert.equal(input.method, 'GET');
+    assert.equal(input.headers.authorization, 'Bearer ' + profile.backend_token);
+    assert.equal(input.headers.cookie, undefined);
+    let bytes = 0;
+    input.on('data', chunk => { bytes += chunk.length; });
+    input.on('end', () => {
+      assert.equal(bytes, 0);
+      output.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    });
+  });
+  await new Promise(resolve => gateway.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => { gateway.close(resolve); gateway.closeIdleConnections(); }));
+  const input = request(); input.headers.Host = 'api.locketcamera.com'; input.headers['Content-Length'] = '2069';
+  const result = execute({ input, config: { ...profile, backend_origin: own }, post: (options, callback, index) => callback(null,
+    { status: index === 1 ? 201 : 200 }, JSON.stringify(index === 1 ? {
+      session_id: sessionId, template_id: id, expires_at: new Date(Date.now() + 60000).toISOString()
+    } : { ...receipt(), preview_url: own + '/v1/photobooth/images/' + ticket + '.png' })) });
+  await result.done;
+  const rewritten = result.results[0];
+  const status = await new Promise((resolve, reject) => {
+    const call = http.request('http://127.0.0.1:' + gateway.address().port + new URL(rewritten.url).pathname,
+      { method: rewritten.method, headers: rewritten.headers }, response => { response.resume(); response.once('end', () => resolve(response.statusCode)); });
+    call.once('error', reject); call.end(rewritten.body);
+  });
+  assert.equal(status, 200);
 });
 
 test('real owner GET responses map all four captures without another upload or a native credential', async t => {

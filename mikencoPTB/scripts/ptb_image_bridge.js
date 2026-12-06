@@ -15,7 +15,7 @@
     $done(value);
   }
   function record(state, received) {
-    var value = { build: "20261206_m0_m1_19", state: state, recorded_at: new Date().toISOString(),
+    var value = { build: "20261207_m0_m1_20", state: state, recorded_at: new Date().toISOString(),
       received: typeof received === "number" ? received : null,
       backend_http_status: backendStatus, backend_error_code: backendCode,
       phase: backendPhase, transport_error: transportError, response_body_kind: bodyKind,
@@ -206,7 +206,8 @@
           if ($persistentStore.read("MKC_PTB_PENDING_RETURN_V1") !== pending) return fail("native_return_storage_failed");
           return finish({ url: config.backend_origin + "/v1/photobooth/sessions/" + state.session_id,
             method: "GET", headers: { Authorization: "Bearer " + config.backend_token,
-              Accept: "application/json", "X-MKC-PTB-Return": nonce }, body: "" });
+              Accept: "application/json", Host: "mkc-photobooth.onrender.com", "Content-Length": "0",
+              "X-MKC-PTB-Return": nonce }, body: "" });
         }
         finish({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: nativeResponse } });
       });

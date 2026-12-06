@@ -1,0 +1,38 @@
+{
+  "source": "user-supplied-status-report",
+  "date": "2026-12-07",
+  "timezone": "Asia/Bangkok",
+  "status_report": {
+    "setup_build": "20261206_m0_m1_19",
+    "configuration": "stored",
+    "setup_result": "SAVED",
+    "last_capture": {
+      "build": "20261206_m0_m1_19",
+      "state": "captured",
+      "recorded_at": "2026-12-06T17:19:53.142Z",
+      "phase": "capture",
+      "backend_http_status": 200,
+      "backend_error_code": null,
+      "transport_error": null,
+      "response_body_kind": "string",
+      "received": 4,
+      "elapsed_ms": 6349
+    },
+    "last_return": {
+      "state": "upstream_error",
+      "recorded_at": "2026-12-06T17:19:53.459Z",
+      "http_status": 502,
+      "received": null
+    }
+  },
+  "capture_and_render_succeeded": true,
+  "return_get_failed": true,
+  "physical_502_source_verified": false,
+  "host_or_framing_as_root_cause_device_verified": false,
+  "candidate_build": "20261207_m0_m1_20",
+  "candidate_device_verified": false,
+  "local_tests_passed": 97,
+  "changed_syntax_files_passed": 7,
+  "backend_runtime_changed": false,
+  "real_photo_or_production_credential_used_by_agent": false
+}
