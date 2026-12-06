@@ -27,7 +27,7 @@ function run(request, values = new Map(), storage = true, options = {}) {
     assert(log.startsWith('[MKC-PTB-SETUP] '));
     const label = JSON.parse(log.slice('[MKC-PTB-SETUP] '.length));
     assert.deepEqual(Object.keys(label).sort(), ['build', 'state']);
-    assert.equal(label.build, '20261206_m0_m1_18');
+    assert.equal(label.build, '20261206_m0_m1_19');
     assert(/^[A-Z_]+$|^(?:page_ready|saved)$/.test(label.state));
     assert(!log.includes(secret));
     assert(!log.includes('PRIVATE_EXCEPTION'));
@@ -95,7 +95,7 @@ test('status is read-only and exposes only allowlisted metadata from private sto
   const before = [...values];
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
   const status = JSON.parse(response.body);
-  assert.equal(status.setup_build, '20261206_m0_m1_18');
+  assert.equal(status.setup_build, '20261206_m0_m1_19');
   assert.equal(status.configuration, 'stored');
   assert.equal(status.last_capture.state, 'backend_transport_error');
   assert.equal(status.last_capture.build, 'unknown');
@@ -356,4 +356,15 @@ test('preview method and URL scope are exact and never accept a user-supplied im
     assert.deepEqual(run({ url, method: 'GET' }), {});
   }
   assert.equal(run({ url: origin + '/preview', method: 'POST' }).response.status, 405);
+});
+
+test('status exposes only fixed return metadata and never the private pending response', () => {
+  const values = new Map(); open(values); save(values);
+  values.set('MKC_PTB_PENDING_RETURN_V1', JSON.stringify({ body: secret, nonce: secret, session_id: secret }));
+  values.set('MKC_PTB_LAST_RETURN_V1', JSON.stringify({ state: 'applied', http_status: 200, received: 4,
+    body: secret, url: 'https://private.invalid/' + secret, nonce: secret }));
+  const response = run({ url: origin + '/status', method: 'GET' }, values).response;
+  assert.deepEqual(JSON.parse(response.body).last_return, { state: 'applied', recorded_at: null, http_status: 200, received: 4 });
+  assert(!response.body.includes(secret));
+  assert(!response.body.includes('private.invalid'));
 });

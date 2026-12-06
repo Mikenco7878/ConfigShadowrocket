@@ -300,3 +300,61 @@ test('diagnostic storage failures cannot break a capture and actual session read
     assert(!result.logs.join('').includes('PRIVATE'));
   }
 });
+
+test('production captures return a clean marked owner GET and keep synthetic mode explicitly selectable', async () => {
+  const own = 'https://mkc-photobooth.onrender.com';
+  for (const synthetic of [false, true]) {
+    const config = { ...profile, backend_origin: own, ...(synthetic ? { response_transport: 'synthetic' } : {}) };
+    const result = execute({ config, post: (options, callback, index) => callback(null, { status: index === 1 ? 201 : 200 }, JSON.stringify(index === 1 ? {
+      session_id: sessionId, template_id: id, expires_at: new Date(Date.now() + 60000).toISOString()
+    } : { ...receipt(), preview_url: own + '/v1/photobooth/images/' + ticket + '.png' })) });
+    await result.done;
+    const output = result.results[0];
+    if (synthetic) { assert.equal(output.response.status, 200); continue; }
+    assert.equal(output.method, 'GET'); assert.equal(output.body, '');
+    assert.equal(output.url, own + '/v1/photobooth/sessions/' + sessionId);
+    assert.equal(output.headers.Authorization, 'Bearer ' + config.backend_token);
+    assert.deepEqual(Object.keys(output.headers).sort(), ['Accept', 'Authorization', 'X-MKC-PTB-Return']);
+    assert(!JSON.stringify(output).includes('PRIVATE_'));
+    const pending = JSON.parse(result.values.get('MKC_PTB_PENDING_RETURN_V1'));
+    assert.equal(pending.nonce, output.headers['X-MKC-PTB-Return']);
+    assert(!pending.body.includes(config.backend_token));
+  }
+});
+
+test('real owner GET responses map all four captures without another upload or a native credential', async t => {
+  const { createImageServer } = await import('../../fix/image-backend/server.mjs');
+  const sharp = require('../../fix/image-backend/node_modules/sharp');
+  const own = 'https://mkc-photobooth.onrender.com';
+  const config = { ...profile, backend_origin: own };
+  const server = createImageServer({ token: config.backend_token, publicOrigin: own });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeIdleConnections(); }));
+  const local = 'http://127.0.0.1:' + server.address().port;
+  const values = new Map(), posts = [];
+  const returnSource = fs.readFileSync(path.join(__dirname, '../scripts/ptb_native_return.js'), 'utf8');
+  const post = (options, callback) => {
+    posts.push(options.url);
+    fetch(local + new URL(options.url).pathname, { method: 'POST', headers: options.headers, body: options.body })
+      .then(async r => callback(null, { status: r.status }, await r.text())).catch(error => callback(error));
+  };
+  let last;
+  for (const [index, background] of ['red','green','blue','yellow'].entries()) {
+    const png = await sharp({ create: { width: 24, height: 24, channels: 3, background } }).png().toBuffer();
+    const result = execute({ values, config, input: request(png.toString('base64')), post });
+    await result.done;
+    const rewritten = result.results[0];
+    const raw = await fetch(local + new URL(rewritten.url).pathname, { method: rewritten.method, headers: rewritten.headers });
+    const done = [];
+    vm.runInNewContext(returnSource, { $request: rewritten, $response: { status: raw.status, body: await raw.text() },
+      $persistentStore: { read: k => values.get(k), write: (v,k) => { values.set(k,v); return true; } },
+      console: { log() {} }, $done: v => done.push(v) }, { timeout: 1000 });
+    assert.equal(done.length, 1); assert.equal(done[0].status, 200);
+    last = JSON.parse(done[0].body); assert.equal(last.result.count, index + 1);
+    assert.equal(JSON.parse(values.get('MKC_PTB_LAST_RETURN_V1')).state, 'applied');
+  }
+  assert.equal(posts.filter(url => url.endsWith('/photos')).length, 4);
+  assert.equal(posts.filter(url => url.endsWith('/sessions')).length, 1);
+  const final = await fetch(local + new URL(last.result.imageUrl).pathname);
+  assert.equal((await sharp(Buffer.from(await final.arrayBuffer())).metadata()).width, 1254);
+});

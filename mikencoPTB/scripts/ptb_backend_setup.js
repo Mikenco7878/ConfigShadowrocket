@@ -4,7 +4,7 @@
   var BACKEND = "https://mkc-photobooth.onrender.com";
   var CONFIG_KEY = "MKC_PTB_BACKEND_CONFIG_V1";
   var NONCE_KEY = "MKC_PTB_SETUP_NONCE_V1";
-  var BUILD = "20261206_m0_m1_18";
+  var BUILD = "20261206_m0_m1_19";
   var setupOutcome = null;
   var ERRORS = {
     STORAGE_UNAVAILABLE: "Shadowrocket chưa cung cấp storage cho script.",
@@ -13,7 +13,7 @@
     NONCE_INVALID: "Phiên cấu hình đã hết hạn hoặc không khớp. Mở lại trang.",
     FORM_ORIGIN: "Nguồn gửi form không hợp lệ. Mở trang cấu hình trực tiếp trong Safari.",
     FORM_CONTENT_TYPE: "Form không đúng định dạng. Mở lại trang cấu hình.",
-    FORM_BODY_MISSING: "Script không nhận được nội dung form. Kiểm tra M2 Build 18 và tải lại script.",
+    FORM_BODY_MISSING: "Script không nhận được nội dung form. Kiểm tra M2 Build 19 và tải lại script.",
     FORM_BODY_UNSUPPORTED: "Kiểu nội dung form chưa được hỗ trợ.",
     FORM_TOO_LARGE: "Nội dung form vượt giới hạn.",
     FORM_INVALID: "Nội dung form không hợp lệ. Mở lại trang cấu hình.",
@@ -117,7 +117,7 @@
     } catch (ignored) { complete("PREVIEW_NETWORK"); }
   }
   function safeStatus(code) {
-    var configuration = "missing", last = null;
+    var configuration = "missing", last = null, lastReturn = null;
     try {
       var raw = $persistentStore.read(CONFIG_KEY);
       if (raw && (typeof raw !== "string" || raw.length > 16384)) configuration = "invalid";
@@ -134,10 +134,10 @@
     try {
       var rawLast = $persistentStore.read("MKC_PTB_LAST_BRIDGE_V1");
       var value = typeof rawLast === "string" && rawLast.length <= 4096 ? JSON.parse(rawLast) : null;
-      var states = ["backend_request", "captured", "backend_error", "backend_timeout", "backend_transport_error", "backend_response_missing", "backend_body_unsupported", "backend_invalid_json", "configuration_missing", "configuration_or_input_error", "profile_filter_path_mismatch", "unsupported_image_transport", "unsupported_capture_id"];
+      var states = ["backend_request", "captured", "backend_error", "backend_timeout", "backend_transport_error", "backend_response_missing", "backend_body_unsupported", "backend_invalid_json", "configuration_missing", "configuration_or_input_error", "profile_filter_path_mismatch", "unsupported_image_transport", "unsupported_capture_id", "native_return_invalid", "native_return_storage_failed"];
       var codes = ["UNAUTHORIZED", "SESSIONS_NOT_CONFIGURED", "SESSION_NOT_FOUND", "SESSION_COMPLETE", "SESSION_BUSY", "SERVER_BUSY", "SESSION_MEMORY_LIMIT", "IMAGE_URL_NOT_ALLOWED", "IMAGE_DOWNLOAD_FAILED", "IMAGE_DOWNLOAD_TIMEOUT", "UNSUPPORTED_IMAGE_SOURCE", "IMAGE_TOO_LARGE", "INVALID_INPUT", "INTERNAL_ERROR"];
       if (value && states.indexOf(value.state) !== -1) last = {
-        build: ["20261206_m0_m1_15", "20261206_m0_m1_17"].indexOf(value.build) !== -1 ? value.build : "unknown",
+        build: ["20261206_m0_m1_15", "20261206_m0_m1_17", "20261206_m0_m1_19"].indexOf(value.build) !== -1 ? value.build : "unknown",
         state: value.state,
         recorded_at: typeof value.recorded_at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.recorded_at) && isFinite(Date.parse(value.recorded_at)) ? value.recorded_at : null,
         phase: ["none", "create_session", "capture"].indexOf(value.phase) !== -1 ? value.phase : "unknown",
@@ -149,8 +149,18 @@
         elapsed_ms: Number.isInteger(value.elapsed_ms) && value.elapsed_ms >= 0 && value.elapsed_ms <= 60000 ? value.elapsed_ms : null
       };
     } catch (ignored) {}
+    try {
+      var returnRaw = $persistentStore.read("MKC_PTB_LAST_RETURN_V1");
+      var returned = typeof returnRaw === "string" && returnRaw.length <= 2048 ? JSON.parse(returnRaw) : null;
+      if (returned && ["applied", "method_not_rewritten", "pending_invalid", "upstream_error", "receipt_invalid", "return_error"].indexOf(returned.state) !== -1) lastReturn = {
+        state: returned.state,
+        recorded_at: typeof returned.recorded_at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(returned.recorded_at) && isFinite(Date.parse(returned.recorded_at)) ? returned.recorded_at : null,
+        http_status: Number.isInteger(returned.http_status) && returned.http_status >= 100 && returned.http_status <= 599 ? returned.http_status : null,
+        received: Number.isInteger(returned.received) && returned.received >= 1 && returned.received <= 4 ? returned.received : null
+      };
+    } catch (ignored) {}
     if (code === "SAVED" && configuration !== "stored") code = "CONFIG_VERIFY_FAILED";
-    return { setup_build: BUILD, configuration: configuration, setup_result: code || "not_observed", last_capture: last };
+    return { setup_build: BUILD, configuration: configuration, setup_result: code || "not_observed", last_capture: last, last_return: lastReturn };
   }
   try {
     var request = typeof $request === "object" && $request ? $request : {};
@@ -174,7 +184,7 @@
       writeChecked(JSON.stringify({ value: nonce, expires: Date.now() + 600000 }), NONCE_KEY, "NONCE_WRITE_FAILED", "NONCE_READ_FAILED");
       reply(200, '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
         '<title>MKC Photobooth</title><style>body{font:17px system-ui;max-width:560px;margin:36px auto;padding:20px;line-height:1.5}input,button{box-sizing:border-box;width:100%;padding:14px;font:inherit;margin:10px 0}button{background:#1456a0;color:white;border:0;border-radius:8px}</style>' +
-        '<h1>Noel 4 ảnh</h1><p>Setup Build 18</p><p>Backend: ' + BACKEND + '</p>' +
+        '<h1>Noel 4 ảnh</h1><p>Setup Build 19</p><p>Backend: ' + BACKEND + '</p>' +
         '<p><a href="/status">Xem trạng thái cấu hình và lần chụp gần nhất</a></p>' +
         '<p><a href="/preview">Mở ảnh backend gần nhất</a></p>' +
         '<p>Nhập IMAGE_API_TOKEN lấy từ Environment của service Render. Token chỉ được lưu trên thiết bị này.</p>' +
@@ -236,7 +246,7 @@
     var status = statusCode(code);
     // Never serialize the submitted value, storage content or original exception.
     setupOutcome = code;
-    reply(status, ERRORS[code] + "\nMã lỗi: " + code + "\nSetup Build 18. Không gửi token; chỉ gửi mã lỗi hoặc dòng [MKC-PTB-SETUP].", false);
+    reply(status, ERRORS[code] + "\nMã lỗi: " + code + "\nSetup Build 19. Không gửi token; chỉ gửi mã lỗi hoặc dòng [MKC-PTB-SETUP].", false);
     label(code);
   }
   // Read the result through a separate GET instead of rendering a POST response.

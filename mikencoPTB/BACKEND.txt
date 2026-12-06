@@ -1,6 +1,52 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-Trạng thái backend build15 / bridge17 / M2 module và setup18 — 06/12/2026 (UTC+7)
+Trạng thái backend15 / M2 và các script xử lý chính19 — 07/12/2026 (UTC+7)
+
+Thử đường trả kết quả qua HTTP thực — Build 19
+
+Người dùng đã mở được ảnh xác nhận từ /preview trong Safari. Status sau đó ghi
+captured/received4/HTTP200/6101ms. Backend đã nhận đủ bốn ảnh; preview PNG đọc
+được trong browser. Chưa có metadata response native hoặc xác nhận ảnh trong
+Locket. Evidence: evidence/20261207-browser-preview-native-return.json.
+
+Build19 giữ nguyên response_template hiện có và thử đường trả HTTP thực để
+tách biến số vận chuyển response khỏi schema. Sau POST capture thành công,
+bridge ghi tạm envelope vào MKC_PTB_PENDING_RETURN_V1 (private, tối đa60s), rồi
+rewrite request thành GET đúng phiên trên mkc-photobooth.onrender.com. Header
+chỉ có token MKC, Accept và nonce đối chiếu; body rỗng, không gửi lại ảnh hoặc
+Authorization/Cookie gốc. GET không tạo phiên, tăng ô hoặc xóa dữ liệu.
+
+ptb_native_return.js xử lý response GET200 khi marker khớp pending record và
+receipt đúng phiên/template/tiến độ/nguồn PNG. Script đặt body thành đúng
+envelope đã cấu hình, bỏ Content-Length/Encoding cũ, xóa pending sau áp dụng.
+Mọi phiên đọc thông thường hoặc /preview không có marker đều giữ nguyên.
+Hook cũng nhận URL native gốc nếu runtime giữ URL đó trong request context.
+
+M2 thêm duy nhất hostname mkc-photobooth.onrender.com vào MITM để sửa receipt
+thực. Hai host Locket vẫn giữ. Cần tải lại đủ ba script M2 và bật HTTPS
+Decryption với CA đã tin cậy. Không cần nhập lại token hay deploy Render.
+Riêng origin Render này mặc định dùng đường GET; profile private có thể chọn
+response_transport=synthetic để quay lại đường cũ. Origin khác/LAN giữ đường cũ.
+
+/status có last_return: applied nghĩa hook đã đặt envelope vào HTTP response,
+chưa chứng minh app hiển thị ảnh. upstream_error là GET không200;
+method_not_rewritten là context POST/HTTP405; pending_invalid/receipt_invalid
+là không xác minh được kết quả; null nghĩa chưa có kết quả từ hook. Không tăng
+timeout hoặc đoán native schema chỉ từ các nhãn này. LAST_RETURN chỉ lưu enum,
+status/count; pending body/URL/nonce/session_id không xuất hiện trong /status.
+
+Thử: thay M2, kiểm tra MITM Render, chụp đúng một ảnh Noel rồi đọc /status. Nếu
+Locket vẫn lỗi, gửi JSON status. Giữ M1 riêng tắt. Không cần bấm Lưu lại setup.
+Response schema và hành vi rewrite method/URL/header vẫn cần kiểm tra trên
+iPhone; Node/HTTP loopback không chứng minh tương thích Shadowrocket.
+
+Kiểm thử Build19: PASS93/93, node --check PASS8/8. Có luồng HTTP loopback thật
+bốn POST ảnh → bốn GET phiên → response hook → PNG ghép; số POST ảnh chỉ bằng4.
+Kiểm tra replay ảnh cũ, receipt lỗi, marker/TTL/session mismatch, header isolation,
+không giữ Content-Length/Encoding cũ, và status không lộ pending body/URL/nonce.
+Không dùng ảnh/token production trong test. Chưa có xác nhận iPhone cho Build19.
+
+Lịch sử backend nhận ảnh nhưng native preview lỗi — Build 18
 
 Backend đã nhận ảnh nhưng native preview lỗi — Build 18
 
@@ -114,13 +160,13 @@ Các bước thử trên Render và iPhone
    {"status":"ok","active":0,"build":"20261206_m0_m1_15"}
    active có thể khác0 khi đang xử lý. Nếu service ngủ, mở health trước khi chụp.
 
-2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build18,
+2. Giữ main mkc.sgmodule build13 đang chọn được. Import/thay riêng M2 build19,
    tải lại script, tắt các bản M2 trùng. Giữ HTTPS Decryption/MITM cho đúng hai
-   host Locket trong module; không cần MITM host Render hoặc trang setup HTTP.
+   host Locket và host Render trong module; trang setup HTTP không cần MITM.
    Tắt remoteLK.module/update.module nếu đang bật: chúng có rewrite cùng
    generateFilteredImage sang backend khác. Tắt locketest.module khi thử M2
    để tránh request hook trùng. Không cần sửa hoặc xóa các file đó.
-   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_18
+   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_19
 
 3. Khi Shadowrocket đang bật, nhập chính xác vào Safari:
    http://mkc-ptb-setup.invalid/

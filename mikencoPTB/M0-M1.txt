@@ -1,5 +1,25 @@
 Photobooth MKC — M0 + M1
 
+## HTTP response thực — M2 build 19 (07/12/2026, UTC+7)
+
+Người dùng xác nhận ảnh backend mở được trong Safari; status tiếp theo có
+received4/HTTP200/captured. Native preview vẫn chưa được xác nhận. Xem
+evidence/20261207-browser-preview-native-return.json.
+
+Build19 giữ nguyên JSON profile, đổi đoạn cuối sang GET phiên thực trên Render
+rồi ptb_native_return.js đặt body trong response hook. GET không gửi lại ảnh,
+không tăng ô. Marker/pending record private60s ngăn thay nhầm receipt khác.
+Không chuyển auth/cookie gốc sang backend, không log URL/nonce/session/token.
+M2 cần MITM thêm đúng mkc-photobooth.onrender.com. Đã bỏ response-only probe M1
+trong M2 vì hook mới có metadata last_return trong /status. M1 riêng giữ tắt.
+
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261206_m0_m1_19
+Thay module, tải lại đủ ba script, giữ token đã lưu; không deploy Render. Chụp
+một ảnh Noel rồi kiểm tra last_return trong /status. applied là hook đã sửa
+body, chưa phải bằng chứng ảnh hiển thị trong Locket. Chi tiết: BACKEND.txt.
+Phần tương thích request rewrite và native schema cần thử thật trên iPhone.
+Các mục dưới là lịch sử.
+
 ## Nhận ảnh thành công, preview native lỗi — M2 build 18 (06/12/2026, UTC+7)
 
 Status người dùng cung cấp xác nhận bridge17 captured/HTTP200/received1 trong

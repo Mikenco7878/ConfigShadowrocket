@@ -1,0 +1,34 @@
+{
+  "source": "user-confirmed-browser-preview-and-status-report",
+  "followup_date": "2026-12-07",
+  "timezone": "Asia/Bangkok",
+  "browser_acknowledgement_visible": true,
+  "browser_composite_visible_verified": false,
+  "status_report": {
+    "setup_build": "20261206_m0_m1_18",
+    "configuration": "stored",
+    "setup_result": "SAVED",
+    "last_capture": {
+      "build": "20261206_m0_m1_17",
+      "state": "captured",
+      "recorded_at": "2026-12-06T16:54:17.648Z",
+      "phase": "capture",
+      "backend_http_status": 200,
+      "backend_error_code": null,
+      "transport_error": null,
+      "response_body_kind": "string",
+      "received": 4,
+      "elapsed_ms": 6101
+    }
+  },
+  "native_response_metadata_supplied": false,
+  "native_schema_verified": false,
+  "candidate_transport_build": "20261206_m0_m1_19",
+  "candidate_transport_device_verified": false,
+  "candidate_local_tests_passed": 93,
+  "candidate_changed_syntax_files_passed": 8,
+  "candidate_preserves_the_configured_response_envelope": true,
+  "candidate_uses_existing_backend_API": true,
+  "backend_runtime_changed": false,
+  "real_image_or_production_credential_used_by_agent": false
+}

@@ -15,7 +15,7 @@
     $done(value);
   }
   function record(state, received) {
-    var value = { build: "20261206_m0_m1_17", state: state, recorded_at: new Date().toISOString(),
+    var value = { build: "20261206_m0_m1_19", state: state, recorded_at: new Date().toISOString(),
       received: typeof received === "number" ? received : null,
       backend_http_status: backendStatus, backend_error_code: backendCode,
       phase: backendPhase, transport_error: transportError, response_body_kind: bodyKind,
@@ -142,6 +142,7 @@
         JSON.stringify(config.response_template).indexOf('"$MKC_PREVIEW_URL"') === -1) return fail("configuration_missing");
     if (at(nativeBody, config.filter_path) !== TEMPLATE_ID) return selected ? fail("profile_filter_path_mismatch") : finish({});
     selected = true;
+    try { $persistentStore.write("null", "MKC_PTB_LAST_RETURN_V1"); } catch (ignored) {}
     if (typeof setTimeout === "function") watchdog = setTimeout(function () { fail("backend_timeout"); }, 55000);
     var image = at(nativeBody, config.image_path);
     if (typeof image !== "string") return fail("unsupported_image_transport");
@@ -193,6 +194,20 @@
           return value;
         });
         label("captured", body.received);
+        // Use the owner's real GET response on production. The response hook
+        // replaces only the marked receipt with the same configured envelope.
+        // Private/LAN profiles keep the original synthetic path unless updated.
+        if (config.backend_origin === "https://mkc-photobooth.onrender.com" && config.response_transport !== "synthetic") {
+          if (nativeResponse.length > 16384) return fail("native_return_invalid");
+          var nonce = Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+          var pending = JSON.stringify({ origin: config.backend_origin, session_id: state.session_id,
+            nonce: nonce, expires_at: Date.now() + 60000, received: body.received, body: nativeResponse });
+          $persistentStore.write(pending, "MKC_PTB_PENDING_RETURN_V1");
+          if ($persistentStore.read("MKC_PTB_PENDING_RETURN_V1") !== pending) return fail("native_return_storage_failed");
+          return finish({ url: config.backend_origin + "/v1/photobooth/sessions/" + state.session_id,
+            method: "GET", headers: { Authorization: "Bearer " + config.backend_token,
+              Accept: "application/json", "X-MKC-PTB-Return": nonce }, body: "" });
+        }
         finish({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: nativeResponse } });
       });
     }

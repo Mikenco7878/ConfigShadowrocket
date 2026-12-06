@@ -3,7 +3,7 @@
   "template_id": "mkc_ptb_noel_4",
   "display_name": "Noel 4 ảnh",
   "group_name": "Photobooth MKC 📸",
-  "status": "backend-first-capture-confirmed-native-preview-failed",
+  "status": "backend-four-captures-and-browser-ack-confirmed-native-output-unverified",
   "registration": {
     "build": "20261206_m0_m1_13",
     "kind": "remote-catalog-with-native-fallback",
@@ -25,9 +25,11 @@
     "native_control_selectable": null,
     "custom_item_selectable": true,
     "capture_started": true,
-    "backend_received": 1,
+    "backend_received": 4,
+    "browser_acknowledgement_visible": true,
+    "browser_composite_visible": null,
     "native_preview_visible": false,
-    "safe_evidence": "../evidence/20261206-first-capture-preview-failed.json"
+    "safe_evidence": "../evidence/20261207-browser-preview-native-return.json"
   },
   "backend_candidate": {
     "build": "20261206_m0_m1_17",
@@ -37,6 +39,7 @@
     "response_profile": "compatibility-candidate-not-device-verified",
     "capture_device_verified": true,
     "response_profile_device_verified": false,
+    "next_transport_build": "20261206_m0_m1_19",
     "device_verified": false
   },
   "thumbnail": {
