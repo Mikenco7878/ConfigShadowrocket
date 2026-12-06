@@ -1,0 +1,50 @@
+{
+  "source": "user-supplied-status-and-explicit-native-failure-report",
+  "date": "2026-12-07",
+  "timezone": "Asia/Bangkok",
+  "status_report": {
+    "setup_build": "20261207_m0_m1_21",
+    "configuration": "stored",
+    "setup_result": "SAVED",
+    "response_profile": "legacy",
+    "last_capture": {
+      "build": "20261207_m0_m1_21",
+      "state": "captured",
+      "recorded_at": "2026-12-06T18:32:00.421Z",
+      "phase": "capture",
+      "backend_http_status": 200,
+      "backend_error_code": null,
+      "transport_error": null,
+      "response_body_kind": "string",
+      "received": 4,
+      "elapsed_ms": 5919
+    },
+    "last_return": {
+      "state": "awaiting_native_response",
+      "profile": "legacy",
+      "backend_marker": false,
+      "observer_seen": false,
+      "error_code": null,
+      "recorded_at": "2026-12-06T18:32:00.424Z",
+      "http_status": null,
+      "received": 4
+    }
+  },
+  "native_filter_error_still_visible": true,
+  "native_post_arrival_on_backend_verified": false,
+  "native_response_delivery_verified": false,
+  "agent_public_backend_probe": {
+    "health_status": "ok",
+    "build": "20261207_m0_m1_21",
+    "native_result": true,
+    "unauthenticated_route_http_status": 401,
+    "unauthenticated_route_marker_present": true
+  },
+  "candidate_build": "20261207_m0_m1_22",
+  "candidate_device_verified": false,
+  "backend_runtime_changed": false,
+  "manual_render_deployment_required": false,
+  "local_tests_passed": 102,
+  "changed_syntax_files_passed": 6,
+  "real_photo_or_production_credential_used_by_agent": false
+}

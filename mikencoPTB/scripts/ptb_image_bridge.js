@@ -5,17 +5,18 @@
   var CONFIG_KEY = "MKC_PTB_BACKEND_CONFIG_V1";
   var SESSION_KEY = "MKC_PTB_ACTIVE_SESSION_V1";
   var TEMPLATE_ID = "mkc_ptb_noel_4";
-  var finished = false, config, request, selected = false, watchdog, backendStatus = null, backendCode = null;
+  var finished = false, config, request, selected = false, watchdog, returnWatchdog, returnReject, backendStatus = null, backendCode = null;
   var backendPhase = "none", transportError = null, bodyKind = null, started = Date.now();
 
   function finish(value) {
     if (finished) return;
     finished = true;
     if (watchdog !== undefined && typeof clearTimeout === "function") clearTimeout(watchdog);
+    if (returnWatchdog !== undefined && typeof clearTimeout === "function") clearTimeout(returnWatchdog);
     $done(value);
   }
   function record(state, received) {
-    var value = { build: "20261207_m0_m1_21", state: state, recorded_at: new Date().toISOString(),
+    var value = { build: "20261207_m0_m1_22", state: state, recorded_at: new Date().toISOString(),
       received: typeof received === "number" ? received : null,
       backend_http_status: backendStatus, backend_error_code: backendCode,
       phase: backendPhase, transport_error: transportError, response_body_kind: bodyKind,
@@ -110,6 +111,80 @@
     if ($persistentStore.read(SESSION_KEY) !== value) throw new Error("Session persistence failed");
   }
 
+  function relayResult(session, receipt) {
+    var profile = config.response_profile === "minimal" ? "minimal" : "legacy";
+    var began = Date.now(), status = null, marker = false, code = null, kind = null, transport = null;
+    function saveReturn(state) {
+      var value = { build: "20261207_m0_m1_22", state: state, recorded_at: new Date().toISOString(),
+        transport: "http_client", profile: profile, received: receipt.received, http_status: status,
+        backend_marker: marker, observer_seen: false, error_code: code,
+        transport_error: transport, response_body_kind: kind,
+        elapsed_ms: Math.max(0, Math.min(60000, Date.now() - began)) };
+      try { $persistentStore.write(JSON.stringify(value), "MKC_PTB_LAST_RETURN_V1"); } catch (ignored) {}
+      try { console.log("[MKC-PTB-RETURN] " + JSON.stringify(value)); } catch (ignored) {}
+    }
+    function reject(state) {
+      if (finished) return;
+      saveReturn(state);
+      finish({ response: { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+        body: "Photobooth result is unavailable. Retry this photo." } });
+    }
+    function exactKeys(object, keys) {
+      return object && typeof object === "object" && !Array.isArray(object) &&
+        Object.keys(object).length === keys.length && keys.every(function (key) {
+          return Object.prototype.hasOwnProperty.call(object, key);
+        });
+    }
+    function urlsMatch(object, keys) {
+      return exactKeys(object, keys) && keys.every(function (key) { return object[key] === receipt.preview_url; });
+    }
+    var prefix = config.backend_origin + "/v1/photobooth/images/";
+    var locator = { session_id: session.session_id, received: receipt.received,
+      ticket: receipt.preview_url.slice(prefix.length, -4), profile: profile };
+    returnReject = reject;
+    saveReturn("fetching_result");
+    // Capture has completed. Give this read-only POST its own deadline and use
+    // the same SDK path that successfully delivered the capture to the backend.
+    if (typeof setTimeout === "function") returnWatchdog = setTimeout(function () { reject("result_timeout"); }, 8000);
+    try {
+      $httpClient.post({ url: config.backend_origin + "/generateFilteredImage", timeout: 6,
+        headers: { Authorization: "Bearer " + config.backend_token, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(locator) }, function (error, response, data) {
+        if (finished) return;
+        try {
+          var match = response && /^(?:HTTP\/\d(?:\.\d)?\s+)?([1-5][0-9]{2})(?:\s|$)/.exec(String(response.status || response.statusCode || ""));
+          status = match ? Number(match[1]) : null;
+          var headers = response && response.headers || {};
+          function header(name) {
+            var names = Object.keys(headers);
+            for (var i = 0; i < names.length; i++) if (names[i].toLowerCase() === name) return headers[names[i]];
+            return "";
+          }
+          marker = header("x-mkc-ptb-result") === "native-v1";
+          var known = ["UNAUTHORIZED", "RESULT_NOT_FOUND", "SESSION_NOT_FOUND", "SESSIONS_NOT_CONFIGURED", "INVALID_INPUT", "INVALID_JSON", "REQUEST_TOO_LARGE", "METHOD_NOT_ALLOWED", "UNSUPPORTED_MEDIA_TYPE", "INTERNAL_ERROR"];
+          if (marker && known.indexOf(header("x-mkc-ptb-error")) !== -1) code = header("x-mkc-ptb-error");
+          if (error) { transport = errorClass(error); return reject("result_transport_error"); }
+          if (status !== 200) return reject("result_error");
+          var text = responseText(data);
+          kind = bodyKind;
+          if (!marker || header("x-mkc-ptb-received") !== String(receipt.received) ||
+              header("x-mkc-ptb-profile") !== profile || !/^application\/json(?:\s*;|$)/i.test(header("content-type")) || text === null) return reject("result_invalid");
+          var envelope = JSON.parse(text), result = envelope && envelope.result;
+          var aliases = ["outputUrl", "output_url", "imageUrl", "image_url", "url"];
+          var valid = exactKeys(envelope, ["result"]) && (profile === "minimal"
+            ? exactKeys(result, ["data"]) && urlsMatch(result.data, ["output_url"])
+            : exactKeys(result, aliases.concat(["status", "data"])) && result.status === 200 &&
+              aliases.every(function (key) { return result[key] === receipt.preview_url; }) && urlsMatch(result.data, aliases));
+          if (!valid) return reject("result_invalid");
+          saveReturn("result_ready");
+          // Return the actual backend JSON, with only locally constructed HTTP
+          // headers. No cross-host request rewrite or response hook is required.
+          finish({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: text } });
+        } catch (ignored) { reject("result_invalid"); }
+      });
+    } catch (error) { transport = errorClass(error); reject("result_transport_error"); }
+  }
+
   try {
     request = typeof $request === "object" && $request ? $request : {};
     if (request.method !== "POST" ||
@@ -143,7 +218,10 @@
     if (at(nativeBody, config.filter_path) !== TEMPLATE_ID) return selected ? fail("profile_filter_path_mismatch") : finish({});
     selected = true;
     try { $persistentStore.write("null", "MKC_PTB_LAST_RETURN_V1"); } catch (ignored) {}
-    if (typeof setTimeout === "function") watchdog = setTimeout(function () { fail("backend_timeout"); }, 55000);
+    if (typeof setTimeout === "function") watchdog = setTimeout(function () {
+      if (returnReject) returnReject("result_timeout");
+      else fail("backend_timeout");
+    }, 55000);
     var image = at(nativeBody, config.image_path);
     if (typeof image !== "string") return fail("unsupported_image_transport");
     var payload;
@@ -187,23 +265,9 @@
             typeof body.preview_url !== "string" || body.preview_url.indexOf(prefix) !== 0 ||
             !/^[A-Za-z0-9_-]{43}\.png$/.test(body.preview_url.slice(prefix.length))) return fail("backend_error");
         label("captured", body.received);
-        // The backend returns the envelope itself, using a read-only result POST
-        // with the original native endpoint/method. No response mutation is needed.
+        // Fetch the real backend envelope through the proven SDK transport.
         if (config.backend_origin === "https://mkc-photobooth.onrender.com" && config.response_transport !== "synthetic") {
-          var responseProfile = config.response_profile === "minimal" ? "minimal" : "legacy";
-          var locator = JSON.stringify({ session_id: state.session_id, received: body.received,
-            ticket: body.preview_url.slice(prefix.length, -4), profile: responseProfile });
-          try {
-            $persistentStore.write(JSON.stringify({ build: "20261207_m0_m1_21", state: "awaiting_native_response",
-              recorded_at: new Date().toISOString(), received: body.received, profile: responseProfile,
-              http_status: null, observer_seen: false, backend_marker: false }), "MKC_PTB_LAST_RETURN_V1");
-          } catch (ignored) {}
-          var endpoint = /\/(generateFilteredImage|applyFilter)(?:\?|$)/.exec(request.url)[1];
-          // All locator values are validated ASCII; byte length equals string length.
-          return finish({ url: config.backend_origin + "/" + endpoint, method: "POST",
-            headers: { Authorization: "Bearer " + config.backend_token, Accept: "application/json",
-              "Content-Type": "application/json", Host: "mkc-photobooth.onrender.com",
-              "Content-Length": String(locator.length) }, body: locator });
+          return relayResult(state, body);
         }
         var nativeResponse = JSON.stringify(config.response_template, function (key, value) {
           if (value === "$MKC_PREVIEW_URL") return body.preview_url;

@@ -1,6 +1,55 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-HƯỚNG DẪN HIỆN TẠI — backend21 / M2 build21 — 07/12/2026 (UTC+7)
+HƯỚNG DẪN HIỆN TẠI — backend21 / M2 build22 — 07/12/2026 (UTC+7)
+
+Build21 trên máy người dùng: capture200/received4/5919ms, last_return vẫn
+awaiting_native_response và observer_seen=false; Locket vẫn báo không thể
+áp dụng filter. Chưa biết request rewrite có tới backend hoặc JSON có tới
+app không. Agent đã đọc /healthz thật: backend21/native_result=true; route
+generateFilteredImage không kèm credential trả401 và marker native-v1 đúng.
+Đây là kiểm tra khả dụng công khai, không kiểm chứng giao dịch của người dùng.
+Xem evidence/20261207-native-post-unobserved.json.
+
+Build22 bỏ chuyển URL trong request gốc. Sau capture, bridge dùng $httpClient
+POST locator {session_id, received, ticket, profile} tới /generateFilteredImage
+trên backend MKC. Đây là cùng đường SDK đã nhận capture thành công. Không gửi
+ảnh lần hai, không render/tăng ô; chỉ đọc kết quả đã có. Chỉ gửi token MKC,
+Accept và Content-Type; không gửi header/auth/cookie của Locket.
+SDK phải trả200, JSON<=16KiB, marker native-v1 và count/profile khớp. Tất cả
+URL trong envelope phải đúng ticket ảnh vừa được backend xác nhận. Khi hợp lệ,
+bridge trả nguyên chuỗi JSON backend bằng local response, dựng header sạch.
+Không tự tạo envelope thành công khi POST đọc kết quả bị lỗi.
+
+/status.last_return bổ sung transport=http_client và các trạng thái:
+- fetching_result: đang đọc JSON đã tạo, không phải đang nhận ảnh tiếp.
+- result_ready: SDK đã đọc và xác minh JSON thật, script đã chuẩn bị trả local
+  response. CHƯA chứng minh app chấp nhận schema hoặc đã hiển thị ảnh.
+- result_error: POST đọc kết quả không200; xem http_status/error_code cố định.
+- result_transport_error: lỗi mạng, chỉ ghi enum transport_error.
+- result_invalid: marker/count/profile/schema/URL/body không xác minh được.
+- result_timeout: quá hạn8s của bước kết quả hoặc55s của toàn luồng.
+observer_seen=false bình thường khi trả local response. Hook chỉ quan sát
+header vẫn giữ tùy chọn nhưng không còn là điều kiện hoàn thành. Lỗi bước đọc
+JSON không ghi đè last_capture=captured; status/log không chứa URL/ticket/token.
+
+Cài: backend21 đã xác nhận đang Live, KHÔNG cần deploy Render lần này.
+Thay M2, tải lại đủ ba script và tắt/bật Shadowrocket:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_22
+Giữ UI13, M1 tắt, token đã lưu và HTTPS Decryption/MITM đúng module. Không cần
+bấm Lưu lại setup nếu configuration=stored. Giữ legacy để chỉ đổi đường trả.
+Chụp một ảnh Noel, mở http://mkc-ptb-setup.invalid/status rồi gửi JSON và kết
+quả hiển thị. Nếu result_ready/HTTP200 mà Locket vẫn từ chối thì mới thử profile
+"Tối giản output_url" ở trang gốc; để trống token đã lưu, chọn và bấm Lưu.
+Đổi profile cùng token giữ phiên. Schema native vẫn chưa được kiểm chứng.
+
+Kiểm thử local PASS102/102, cú pháp PASS6/6. Có HTTP loopback thật cả hai
+profile, bốn capture/bốn lượt đọc kết quả, replay không tăng ô, timeout/callback
+trễ, credential isolation và trường metadata bị nhiễm. Chưa có test iPhone
+Build22, không dùng ảnh/token production. Rollback: tắt M2; backend21/UI13 giữ.
+
+LỊCH SỬ — hướng dẫn bên dưới không áp dụng cho Build22
+
+Backend21 / M2 build21 — 07/12/2026 (UTC+7)
 
 Người dùng xác nhận Build20 vẫn báo không thể áp dụng bộ lọc. Status có
 capture200/received4/6209ms và last_return=null. Không thể suy ra app đã nhận

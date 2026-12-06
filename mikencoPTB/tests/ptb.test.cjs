@@ -535,8 +535,8 @@ test('module regexes match only intended hosts/paths; attributes and local scrip
         for (const url of ['https://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid.evil/', 'http://mkc-ptb-setup.invalid/save?x=1', 'http://mkc-ptb-setup.invalid/status?token=SECRET', 'http://mkc-ptb-setup.invalid/status/extra']) assert(!regex.test(url));
         assert(line.includes('max-size=8192'));
         assert(!regex.test('http://mkc-ptb-setup.invalid/preview?url=SECRET'));
-        assert(scriptUrl.endsWith('ptb_backend_setup.js?v=20261207_m0_m1_21'));
-        assert(text.includes('# Build: 20261207_m0_m1_21'));
+        assert(scriptUrl.endsWith('ptb_backend_setup.js?v=20261207_m0_m1_22'));
+        assert(text.includes('# Build: 20261207_m0_m1_22'));
         assert(text.includes('mkc-ptb-setup.invalid = 198.18.0.1'));
       }
     }

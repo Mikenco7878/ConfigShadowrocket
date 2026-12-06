@@ -301,107 +301,165 @@ test('diagnostic storage failures cannot break a capture and actual session read
   }
 });
 
-test('production captures return a same-method native POST while synthetic mode remains selectable', async () => {
-  const own = 'https://mkc-photobooth.onrender.com';
-  for (const synthetic of [false, true]) {
-    const config = { ...profile, backend_origin: own, ...(synthetic ? { response_transport: 'synthetic' } : {}) };
-    const result = execute({ config, post: (options, callback, index) => callback(null, { status: index === 1 ? 201 : 200 }, JSON.stringify(index === 1 ? {
-      session_id: sessionId, template_id: id, expires_at: new Date(Date.now() + 60000).toISOString()
-    } : { ...receipt(), preview_url: own + '/v1/photobooth/images/' + ticket + '.png' })) });
+const own = 'https://mkc-photobooth.onrender.com';
+const returnKey = 'MKC_PTB_LAST_RETURN_V1';
+function nativeEnvelope(url, selected = 'legacy') {
+  const urls = Object.fromEntries(['outputUrl', 'output_url', 'imageUrl', 'image_url', 'url'].map(key => [key, url]));
+  return selected === 'minimal' ? { result: { data: { output_url: url } } }
+    : { result: { ...urls, status: 200, data: { ...urls } } };
+}
+function nativeHeaders(selected = 'legacy', received = 1) {
+  return { 'X-MKC-PTB-Result': 'native-v1', 'x-mkc-ptb-received': String(received),
+    'x-mkc-ptb-profile': selected, 'Content-Type': 'application/json; charset=utf-8' };
+}
+function relayMock(callback, index, result) {
+  if (index === 1) callback(null, { status: 201 }, JSON.stringify({ session_id: sessionId,
+    template_id: id, expires_at: new Date(Date.now() + 60000).toISOString() }));
+  else if (index === 2) callback(null, { status: 200 }, JSON.stringify({ ...receipt(),
+    preview_url: own + '/v1/photobooth/images/' + ticket + '.png' }));
+  else result(callback);
+}
+
+test('production uses the SDK to relay exact backend JSON for both profiles and native endpoints', async () => {
+  for (const selected of ['legacy', 'minimal']) for (const endpoint of ['generateFilteredImage', 'applyFilter']) {
+    const config = { ...profile, backend_origin: own, response_profile: selected };
+    const input = request(); input.url = 'https://api.locketcamera.com/' + endpoint;
+    const text = JSON.stringify(nativeEnvelope(own + '/v1/photobooth/images/' + ticket + '.png', selected), null, 2);
+    const result = execute({ config, input, post: (options, callback, index) => relayMock(callback, index,
+      cb => cb(null, { status: 'HTTP/1.1 200 OK', headers: nativeHeaders(selected) }, selected === 'minimal' ? Buffer.from(text) : text)) });
     await result.done;
-    const output = result.results[0];
-    if (synthetic) { assert.equal(output.response.status, 200); continue; }
-    assert.equal(output.method, 'POST');
-    assert.equal(output.url, own + '/generateFilteredImage');
-    assert.equal(output.headers.Authorization, 'Bearer ' + config.backend_token);
-    assert.equal(output.headers['Content-Length'], String(Buffer.byteLength(output.body)));
-    assert.deepEqual(Object.keys(output.headers).sort(), ['Accept', 'Authorization', 'Content-Length', 'Content-Type', 'Host']);
-    assert.deepEqual(JSON.parse(output.body), { session_id: sessionId, received: 1, ticket, profile: 'legacy' });
-    assert(!JSON.stringify(output).includes('PRIVATE_'));
-    assert(!output.body.includes(config.backend_token));
-    assert(!result.values.has('MKC_PTB_PENDING_RETURN_V1'));
-    assert.equal(JSON.parse(result.values.get('MKC_PTB_LAST_RETURN_V1')).state, 'awaiting_native_response');
+    const output = result.results[0], call = result.calls[2];
+    assert.equal(result.calls.length, 3);
+    assert.equal(output.url, undefined);
+    assert.equal(output.response.status, 200);
+    assert.equal(output.response.body, text);
+    assert.equal(call.url, own + '/generateFilteredImage');
+    assert.equal(call.timeout, 6);
+    assert.deepEqual(JSON.parse(call.body), { session_id: sessionId, received: 1, ticket, profile: selected });
+    assert.deepEqual(Object.keys(call.headers).sort(), ['Accept', 'Authorization', 'Content-Type']);
+    assert.equal(call.headers.Authorization, 'Bearer ' + config.backend_token);
+    assert(!JSON.stringify(call).includes('PRIVATE_'));
+    assert(!call.body.includes(config.backend_token));
+    const returned = JSON.parse(result.values.get(returnKey));
+    assert.equal(returned.state, 'result_ready');
+    assert.equal(returned.transport, 'http_client');
+    assert.equal(returned.backend_marker, true);
+    assert.equal(returned.observer_seen, false);
+    assert.equal(returned.response_body_kind, selected === 'minimal' ? 'typed_array' : 'string');
+    for (const secret of ['PRIVATE_', sessionId, ticket, config.backend_token]) assert(!result.logs.join('').includes(secret));
+  }
+  const synthetic = execute({ config: { ...profile, backend_origin: own, response_transport: 'synthetic' },
+    post: (options, cb, index) => relayMock(cb, index, () => assert.fail('No result POST in synthetic mode')) });
+  await synthetic.done;
+  assert.equal(synthetic.calls.length, 2);
+  assert.equal(synthetic.results[0].response.status, 200);
+});
+
+test('result relay rejects auth, network, marker, slot, profile, URL and JSON errors after a valid capture', async () => {
+  const preview = own + '/v1/photobooth/images/' + ticket + '.png';
+  for (const variant of ['unauthorized', 'network', 'marker', 'slot', 'profile', 'url', 'extra', 'json', 'missing', 'oversized', 'content_type']) {
+    const headers = nativeHeaders(); let body = JSON.stringify(nativeEnvelope(preview));
+    if (variant === 'marker') delete headers['X-MKC-PTB-Result'];
+    if (variant === 'slot') headers['x-mkc-ptb-received'] = '2';
+    if (variant === 'profile') headers['x-mkc-ptb-profile'] = 'minimal';
+    if (variant === 'url') body = JSON.stringify(nativeEnvelope('https://private.invalid/PRIVATE_URL'));
+    if (variant === 'extra') body = JSON.stringify({ ...nativeEnvelope(preview), PRIVATE_EXTRA: 'PRIVATE_VALUE' });
+    if (variant === 'json') body = '{PRIVATE_JSON';
+    if (variant === 'missing') body = undefined;
+    if (variant === 'oversized') body = ' '.repeat(16385);
+    if (variant === 'content_type') headers['Content-Type'] = 'text/plain';
+    if (variant === 'unauthorized') headers['x-mkc-ptb-error'] = 'UNAUTHORIZED';
+    const result = execute({ config: { ...profile, backend_origin: own }, post: (options, cb, index) => relayMock(cb, index,
+      callback => callback(variant === 'network' ? new Error('PRIVATE_NETWORK certificate') : null,
+        { status: variant === 'unauthorized' ? 401 : 200, headers }, body)) });
+    await result.done;
+    assert.equal(result.results[0].response.status, 503, variant);
+    assert.equal(result.calls.length, 3);
+    const capture = JSON.parse(result.values.get('MKC_PTB_LAST_BRIDGE_V1'));
+    assert.equal(capture.state, 'captured'); assert.equal(capture.backend_http_status, 200);
+    const returned = JSON.parse(result.values.get(returnKey));
+    assert.equal(returned.state, variant === 'unauthorized' ? 'result_error' : variant === 'network' ? 'result_transport_error' : 'result_invalid');
+    if (variant === 'unauthorized') assert.equal(returned.error_code, 'UNAUTHORIZED');
+    if (variant === 'network') assert.equal(returned.transport_error, 'tls');
+    assert(!JSON.stringify(returned).includes('PRIVATE'));
+    assert(!result.logs.join('').includes('PRIVATE'));
   }
 });
 
-test('native POST carries only the accepted locator with correct authority and byte framing', async t => {
-  const http = require('node:http');
-  const own = 'https://mkc-photobooth.onrender.com';
-  const gateway = http.createServer((input, output) => {
-    assert.equal(input.headers.host, 'mkc-photobooth.onrender.com');
-    assert.equal(input.method, 'POST'); assert.equal(input.url, '/generateFilteredImage');
-    assert.equal(input.headers.authorization, 'Bearer ' + profile.backend_token);
-    assert.equal(input.headers.cookie, undefined);
-    let body = '';
-    input.on('data', chunk => { body += chunk; });
-    input.on('end', () => {
-      assert.equal(Buffer.byteLength(body), Number(input.headers['content-length']));
-      assert.deepEqual(Object.keys(JSON.parse(body)).sort(), ['profile', 'received', 'session_id', 'ticket']);
-      output.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
-    });
-  });
-  await new Promise(resolve => gateway.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => { gateway.close(resolve); gateway.closeIdleConnections(); }));
-  const input = request(); input.headers.Host = 'api.locketcamera.com'; input.headers['Content-Length'] = '2069';
-  const result = execute({ input, config: { ...profile, backend_origin: own }, post: (options, callback, index) => callback(null,
-    { status: index === 1 ? 201 : 200 }, JSON.stringify(index === 1 ? {
-      session_id: sessionId, template_id: id, expires_at: new Date(Date.now() + 60000).toISOString()
-    } : { ...receipt(), preview_url: own + '/v1/photobooth/images/' + ticket + '.png' })) });
-  await result.done;
-  const rewritten = result.results[0];
-  const status = await new Promise((resolve, reject) => {
-    const call = http.request('http://127.0.0.1:' + gateway.address().port + new URL(rewritten.url).pathname,
-      { method: rewritten.method, headers: rewritten.headers }, response => { response.resume(); response.once('end', () => resolve(response.statusCode)); });
-    call.once('error', reject); call.end(rewritten.body);
-  });
-  assert.equal(status, 200);
+test('both the result and overall watchdog bound the relay and ignore late callbacks', async () => {
+  for (const deadline of [8000, 55000]) {
+    const timers = new Map(), cleared = []; let callback;
+    const result = execute({ config: { ...profile, backend_origin: own },
+      extra: { setTimeout: (fn, ms) => { timers.set(ms, fn); return ms; }, clearTimeout: id => cleared.push(id) },
+      post: (options, cb, index) => relayMock(cb, index, value => { callback = value; }) });
+    assert(timers.has(8000)); assert(timers.has(55000));
+    timers.get(deadline)(); await result.done;
+    callback(null, { status: 200, headers: nativeHeaders() }, JSON.stringify(nativeEnvelope(own + '/v1/photobooth/images/' + ticket + '.png')));
+    assert.equal(result.results.length, 1);
+    assert.equal(result.results[0].response.status, 503);
+    assert.equal(JSON.parse(result.values.get(returnKey)).state, 'result_timeout');
+    assert.equal(JSON.parse(result.values.get('MKC_PTB_LAST_BRIDGE_V1')).state, 'captured');
+    assert(cleared.includes(8000)); assert(cleared.includes(55000));
+  }
 });
 
-test('backend returns native JSON for four accepted photos without requiring a response rewrite', async t => {
+test('a synchronous relay exception and failed diagnostic storage never leak or lose a valid result', async () => {
+  for (const failNetwork of [false, true]) {
+    const values = new Map();
+    const result = execute({ values, config: { ...profile, backend_origin: own },
+      extra: { $persistentStore: { read: k => values.get(k), write: (v,k) => {
+        if (k === returnKey) throw new Error('PRIVATE_STORAGE');
+        values.set(k,v); return true;
+      } } },
+      post: (options, cb, index) => relayMock(cb, index, callback => {
+        if (failNetwork) throw new Error('PRIVATE_NETWORK');
+        callback(null, { status: 200, headers: nativeHeaders() }, JSON.stringify(nativeEnvelope(own + '/v1/photobooth/images/' + ticket + '.png')));
+        callback(new Error('PRIVATE_LATE'));
+      }) });
+    await result.done;
+    assert.equal(result.results.length, 1);
+    assert.equal(result.results[0].response.status, failNetwork ? 503 : 200);
+    assert(!result.logs.join('').includes('PRIVATE_'));
+  }
+});
+
+test('real backend relays four accepted photos for both profiles without a URL rewrite or response hook', async t => {
   const { createImageServer } = await import('../../fix/image-backend/server.mjs');
   const sharp = require('../../fix/image-backend/node_modules/sharp');
-  const own = 'https://mkc-photobooth.onrender.com';
-  const config = { ...profile, backend_origin: own };
-  const server = createImageServer({ token: config.backend_token, publicOrigin: own });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => { server.close(resolve); server.closeIdleConnections(); }));
-  const local = 'http://127.0.0.1:' + server.address().port;
-  const values = new Map(), posts = [];
-  const returnSource = fs.readFileSync(path.join(__dirname, '../scripts/ptb_native_return.js'), 'utf8');
-  const post = (options, callback) => {
-    posts.push(options.url);
-    fetch(local + new URL(options.url).pathname, { method: 'POST', headers: options.headers, body: options.body })
-      .then(async r => callback(null, { status: r.status }, await r.text())).catch(error => callback(error));
-  };
-  let last, lastRequest;
-  for (const [index, background] of ['red','green','blue','yellow'].entries()) {
-    const png = await sharp({ create: { width: 24, height: 24, channels: 3, background } }).png().toBuffer();
-    const result = execute({ values, config, input: request(png.toString('base64')), post });
-    await result.done;
-    lastRequest = result.results[0];
-    const raw = await fetch(local + new URL(lastRequest.url).pathname, {
-      method: lastRequest.method, headers: lastRequest.headers, body: lastRequest.body });
-    assert.equal(raw.status, 200);
-    assert.equal(raw.headers.get('x-mkc-ptb-received'), String(index + 1));
-    const text = await raw.text();
-    last = JSON.parse(text);
-    const done = [];
-    vm.runInNewContext(returnSource, { $request: lastRequest, $response: { status: raw.status, headers: Object.fromEntries(raw.headers) },
-      $persistentStore: { read: k => values.get(k), write: (v,k) => { values.set(k,v); return true; } },
-      console: { log() {} }, $done: v => done.push(JSON.parse(JSON.stringify(v))) }, { timeout: 1000 });
-    assert.deepEqual(done, [{}]);
-    assert.equal(last.result.data.output_url, last.result.image_url);
-    assert.equal(JSON.parse(values.get('MKC_PTB_LAST_RETURN_V1')).state, 'backend_response');
+  for (const selected of ['legacy', 'minimal']) {
+    const config = { ...profile, backend_origin: own, response_profile: selected };
+    const server = createImageServer({ token: config.backend_token, publicOrigin: own });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => { server.close(resolve); server.closeIdleConnections(); }));
+    const local = 'http://127.0.0.1:' + server.address().port;
+    const values = new Map(), posts = [];
+    const post = (options, callback) => {
+      posts.push(options);
+      fetch(local + new URL(options.url).pathname, { method: 'POST', headers: options.headers, body: options.body })
+        .then(async r => callback(null, { status: r.status, headers: Object.fromEntries(r.headers) }, await r.text())).catch(error => callback(error));
+    };
+    let last;
+    for (const [index, background] of ['red','green','blue','yellow'].entries()) {
+      const png = await sharp({ create: { width: 24, height: 24, channels: 3, background } }).png().toBuffer();
+      const result = execute({ values, config, input: request(png.toString('base64')), post });
+      await result.done;
+      assert.equal(result.results[0].url, undefined);
+      assert.equal(result.results[0].response.status, 200);
+      last = JSON.parse(result.results[0].response.body);
+      const returned = JSON.parse(values.get(returnKey));
+      assert.equal(returned.state, 'result_ready'); assert.equal(returned.received, index + 1);
+    }
+    assert.equal(posts.filter(call => call.url.endsWith('/photos')).length, 4);
+    assert.equal(posts.filter(call => call.url.endsWith('/sessions')).length, 1);
+    assert.equal(posts.filter(call => call.url.endsWith('/generateFilteredImage')).length, 4);
+    const locator = posts.at(-1);
+    const replay = await fetch(local + '/generateFilteredImage', { method: 'POST', headers: locator.headers, body: locator.body });
+    assert.deepEqual(await replay.json(), last);
+    const session = JSON.parse(values.get(sessionKey));
+    const progress = await (await fetch(local + '/v1/photobooth/sessions/' + session.session_id, {
+      headers: { Authorization: 'Bearer ' + config.backend_token } })).json();
+    assert.equal(progress.received, 4);
+    const final = await fetch(local + new URL(last.result.data.output_url).pathname);
+    assert.equal((await sharp(Buffer.from(await final.arrayBuffer())).metadata()).width, 1254);
   }
-  assert.equal(posts.filter(url => url.endsWith('/photos')).length, 4);
-  assert.equal(posts.filter(url => url.endsWith('/sessions')).length, 1);
-  const replay = await fetch(local + '/generateFilteredImage', {
-    method: 'POST', headers: lastRequest.headers, body: lastRequest.body });
-  assert.equal((await replay.json()).result.image_url, last.result.image_url);
-  const session = JSON.parse(values.get(sessionKey));
-  const progress = await (await fetch(local + '/v1/photobooth/sessions/' + session.session_id, {
-    headers: { Authorization: 'Bearer ' + config.backend_token } })).json();
-  assert.equal(progress.received, 4);
-  const final = await fetch(local + new URL(last.result.imageUrl).pathname);
-  assert.equal((await sharp(Buffer.from(await final.arrayBuffer())).metadata()).width, 1254);
 });

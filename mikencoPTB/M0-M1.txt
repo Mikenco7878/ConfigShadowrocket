@@ -1,6 +1,27 @@
 Photobooth MKC — M0 + M1
 
-## Hướng dẫn hiện tại — backend21 và M2 build21 (07/12/2026, UTC+7)
+## Hướng dẫn hiện tại — backend21 và M2 build22 (07/12/2026, UTC+7)
+
+Build21 capture200/received4 nhưng awaiting_native_response/observerfalse;
+người dùng xác nhận Locket vẫn lỗi. Backend21 đã Live; chỉ xác minh endpoint
+công khai, chưa xác minh request của người dùng có tới route trả ảnh hay không.
+Evidence: evidence/20261207-native-post-unobserved.json.
+
+Build22 lấy JSON thật bằng $httpClient qua đường đã dùng để capture, xác minh
+marker/count/profile/ticket rồi trả nguyên JSON bằng local response. Không
+chuyển URL request gốc, không cần response hook. Không gửi ảnh hoặc tăng ô
+lần nữa; lỗi bước trả không che mất last_capture. last_return=result_ready
+nghĩa JSON đã đọc và chuẩn bị trả, chưa phải bằng chứng app đã hiện ảnh.
+
+KHÔNG deploy Render lần này. Thay M2 và tải lại3script:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_22
+Giữ token, legacy, UI13 và MITM đúng module; M1 tắt. Chụp một ảnh, gửi JSON
+/status và kết quả app. observer_seen=false bình thường với local response.
+Nếu result_ready/HTTP200 mà app vẫn lỗi, thử profile tối giản trên setup.
+PASS102/102, cú pháp6/6; iPhone chưa xác nhận. Cài đặt/rollback: BACKEND.txt.
+Các mục bên dưới là lịch sử.
+
+## Backend21 và M2 build21 (07/12/2026, UTC+7)
 
 Build20 vẫn lỗi trên Locket dù capture200/received4; last_return=null không
 chứng minh app nhận được JSON. Evidence: evidence/20261207-return-unobserved.json.

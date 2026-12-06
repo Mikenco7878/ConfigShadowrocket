@@ -27,7 +27,7 @@ function run(request, values = new Map(), storage = true, options = {}) {
     assert(log.startsWith('[MKC-PTB-SETUP] '));
     const label = JSON.parse(log.slice('[MKC-PTB-SETUP] '.length));
     assert.deepEqual(Object.keys(label).sort(), ['build', 'state']);
-    assert.equal(label.build, '20261207_m0_m1_21');
+    assert.equal(label.build, '20261207_m0_m1_22');
     assert(/^[A-Z_]+$|^(?:page_ready|saved)$/.test(label.state));
     assert(!log.includes(secret));
     assert(!log.includes('PRIVATE_EXCEPTION'));
@@ -96,7 +96,7 @@ test('status is read-only and exposes only allowlisted metadata from private sto
   const before = [...values];
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
   const status = JSON.parse(response.body);
-  assert.equal(status.setup_build, '20261207_m0_m1_21');
+  assert.equal(status.setup_build, '20261207_m0_m1_22');
   assert.equal(status.configuration, 'stored');
   assert.equal(status.last_capture.state, 'backend_transport_error');
   assert.equal(status.last_capture.build, 'unknown');
@@ -367,7 +367,8 @@ test('status exposes only fixed return metadata and never the private pending re
     body: secret, url: 'https://private.invalid/' + secret, nonce: secret }));
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
   assert.deepEqual(JSON.parse(response.body).last_return, { state: 'backend_response', recorded_at: null, http_status: 200, received: 4,
-    profile: 'minimal', backend_marker: true, observer_seen: true, error_code: null });
+    profile: 'minimal', backend_marker: true, observer_seen: true, error_code: null,
+    transport: null, transport_error: null, response_body_kind: null, elapsed_ms: null });
   assert(!response.body.includes(secret));
   assert(!response.body.includes('private.invalid'));
 });
@@ -414,5 +415,24 @@ test('empty tokens require an existing valid configuration and invalid profile c
     assert.notEqual(result.response.status, 200);
     assert(!result.response.body.includes('PRIVATE_PROFILE'));
     assert.equal(values.get(configKey), prior);
+  }
+});
+
+test('status distinguishes a fetched result from an observed native response and sanitizes relay metadata', () => {
+  const values = new Map(); open(values); save(values);
+  for (const unsafe of [false, true]) {
+    values.set('MKC_PTB_LAST_RETURN_V1', JSON.stringify({ state: 'result_ready', received: 4, http_status: 200,
+      profile: 'legacy', backend_marker: true, observer_seen: false, transport: unsafe ? secret : 'http_client',
+      transport_error: unsafe ? secret : 'tls', response_body_kind: unsafe ? secret : 'typed_array',
+      elapsed_ms: unsafe ? 999999 : 83, body: secret, ticket: secret, session_id: secret }));
+    const response = run({ url: origin + '/status', method: 'GET' }, values).response;
+    const last = JSON.parse(response.body).last_return;
+    assert.equal(last.state, 'result_ready');
+    assert.equal(last.observer_seen, false);
+    assert.equal(last.transport, unsafe ? null : 'http_client');
+    assert.equal(last.transport_error, unsafe ? null : 'tls');
+    assert.equal(last.response_body_kind, unsafe ? null : 'typed_array');
+    assert.equal(last.elapsed_ms, unsafe ? null : 83);
+    assert(!response.body.includes(secret));
   }
 });

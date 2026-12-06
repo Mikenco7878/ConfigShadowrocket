@@ -29,10 +29,10 @@
     "browser_acknowledgement_visible": true,
     "browser_composite_visible": null,
     "native_preview_visible": false,
-    "safe_evidence": "../evidence/20261207-return-unobserved.json"
+    "safe_evidence": "../evidence/20261207-native-post-unobserved.json"
   },
   "backend_candidate": {
-    "build": "20261207_m0_m1_20",
+    "build": "20261207_m0_m1_21",
     "request_filter_path": ["data", "filter_id"],
     "request_image_path": ["data", "image_url"],
     "source_origin_device_verified": false,
@@ -40,7 +40,7 @@
     "capture_device_verified": true,
     "response_profile_device_verified": false,
     "observed_return_http_status": null,
-    "next_transport_build": "20261207_m0_m1_21",
+    "next_transport_build": "20261207_m0_m1_22",
     "device_verified": false
   },
   "thumbnail": {
