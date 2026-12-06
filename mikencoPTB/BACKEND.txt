@@ -1,6 +1,70 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-Trạng thái backend15 / M2 và các script xử lý chính20 — 07/12/2026 (UTC+7)
+HƯỚNG DẪN HIỆN TẠI — backend21 / M2 build21 — 07/12/2026 (UTC+7)
+
+Người dùng xác nhận Build20 vẫn báo không thể áp dụng bộ lọc. Status có
+capture200/received4/6209ms và last_return=null. Không thể suy ra app đã nhận
+envelope hoặc xác định schema lỗi chỉ từ capture200. Xem evidence mới:
+evidence/20261207-return-unobserved.json.
+
+Build21 giữ POST và endpoint generateFilteredImage/applyFilter. Sau capture
+SDK thành công, ptb_image_bridge.js chuyển request gốc tới đúng backend MKC,
+chỉ mang {session_id, received, ticket, profile}; không gửi ảnh lần nữa.
+Host, Content-Length được dựng lại; Authorization chỉ là token MKC đã lưu,
+không sao chép auth/cookie/header định danh gốc. Backend xác thực, kiểm tra
+ticket thuộc đúng phiên/ô còn hạn rồi trả JSON trực tiếp qua HTTP200.
+Đọc lại kết quả không tạo phiên, tăng ô hay render thêm. Body giới hạn4KiB.
+
+ptb_native_return.js giờ chỉ quan sát header, luôn giữ nguyên response.
+Luồng chức năng không cần response hook chạy. Marker x-mkc-ptb-result=native-v1
+cho biết phản hồi qua route backend mới; x-mkc-ptb-received/profile là enum.
+/status.last_return:
+- awaiting_native_response: bridge đã chuẩn bị chuyển POST, chưa thấy observer.
+- backend_response + backend_marker=true + HTTP200: observer thấy phản hồi thật
+  của backend; CHƯA chứng minh Locket chấp nhận JSON hay tải/hiển thị PNG.
+- native_error: route backend trả lỗi; xem error_code allowlist.
+- unrecognized_response: observer thấy phản hồi không có marker gần lần chuyển
+  POST. Chỉ tương quan thời gian60s; không khẳng định đó là cùng request.
+Không ghi body/URL/ticket/session/token vào status hoặc log. Pending envelope,
+nonce và cơ chế GET/readback của Build19–20 không còn được sử dụng.
+
+CÀI ĐẶT THEO THỨ TỰ
+1. Render service mkc-photobooth > Manual Deploy > Deploy latest commit của
+   feat/mikenco-ptb-mvp. Lần này BẮT BUỘC deploy backend trước khi cập nhật M2.
+   Không đổi IMAGE_API_TOKEN. Auto deploy đang tắt trong render.yaml.
+2. Chờ deploy Live rồi mở https://mkc-photobooth.onrender.com/healthz.
+   Phải có build="20261207_m0_m1_21", native_result=true và status="ok".
+   Restart Render làm mất phiên RAM cũ; bridge tự tạo lại nếu nhận404.
+3. Thay M2 bằng link sau, tải lại đủ ba script rồi tắt/bật Shadowrocket:
+   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_21
+   Giữ mkc.sgmodule UI13, tắt M1 và các module cùng sửa generateFilteredImage.
+   HTTPS Decryption/CA tin cậy; MITM chỉ hai host API Locket và host Render
+   đã liệt kê trong module. Không mở rộng hostname hoặc bỏ kiểm tra TLS.
+4. Nếu configuration=stored thì không cần lưu lại token. Chọn Noel 4 ảnh,
+   chụp một ảnh rồi mở http://mkc-ptb-setup.invalid/status. Kiểm tra setup21,
+   capture21 và last_return. Nếu app vẫn lỗi, gửi JSON status; không gửi token.
+
+Nếu backend_response/HTTP200/marker=true mà Locket vẫn từ chối, thử profile
+khác mà không cần push tiếp: mở http://mkc-ptb-setup.invalid/, chọn
+"Tối giản output_url", để token trống khi đã lưu, bấm Lưu rồi chụp một ảnh.
+Đổi profile với cùng token giữ phiên/tiến độ hiện có; đổi token sẽ reset phiên.
+Mặc định legacy giữ envelope cũ gồm result có năm alias URL, status200 và data
+có cùng alias. Minimal chỉ {result:{data:{output_url:URL_PNG_THAT}}}.
+Cả hai là ứng viên tương thích, chưa có response thành công từ native Locket
+để xác nhận schema. Chỉ trả URL của ảnh đã nhận/render, không giả quyền thuê bao,
+biên lai, xác thực native hay lượt AI. API AI còn ngoài phạm vi.
+
+Rollback: tắt M2 để ngừng chuyển PTB; UI13 có thể giữ nguyên. Các API session,
+PNG và /v1/process-image cũ vẫn giữ trên backend21. Phiên/ảnh tự hết hạn15phút.
+Nếu rollback commit backend cũ thì tắt M2 build21 trước. Không xóa token tự động.
+Kiểm thử local PASS99/99, cú pháp PASS10/10; regex/module, mock Shadowrocket,
+HTTP loopback thật bốn ảnh → bốn POST kết quả → PNG, replay/TTL/auth/body lỗi
+và đổi profile giữ phiên. Chưa có kết quả iPhone cho Build21. Không dùng ảnh
+hoặc token production trong test. Evidence ghi rõ giới hạn xác minh này.
+
+LỊCH SỬ — các hướng dẫn bên dưới không áp dụng cho Build21
+
+Trạng thái backend15 / M2 và các script xử lý chính20
 
 Khôi phục bước đọc kết quả bị502 — Build 20
 

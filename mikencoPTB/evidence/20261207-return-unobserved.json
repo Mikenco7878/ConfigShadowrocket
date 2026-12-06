@@ -1,0 +1,32 @@
+{
+  "source": "user-supplied-status-and-explicit-native-failure-report",
+  "date": "2026-12-07",
+  "timezone": "Asia/Bangkok",
+  "status_report": {
+    "setup_build": "20261207_m0_m1_20",
+    "configuration": "stored",
+    "setup_result": "SAVED",
+    "last_capture": {
+      "build": "20261207_m0_m1_20",
+      "state": "captured",
+      "recorded_at": "2026-12-06T17:55:52.493Z",
+      "phase": "capture",
+      "backend_http_status": 200,
+      "backend_error_code": null,
+      "transport_error": null,
+      "response_body_kind": "string",
+      "received": 4,
+      "elapsed_ms": 6209
+    },
+    "last_return": null
+  },
+  "native_filter_error_still_visible": true,
+  "native_response_delivery_verified": false,
+  "candidate_build": "20261207_m0_m1_21",
+  "candidate_device_verified": false,
+  "backend_runtime_changed": true,
+  "manual_render_deployment_required": true,
+  "local_tests_passed": 99,
+  "changed_syntax_files_passed": 10,
+  "real_photo_or_production_credential_used_by_agent": false
+}

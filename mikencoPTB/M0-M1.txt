@@ -1,5 +1,25 @@
 Photobooth MKC — M0 + M1
 
+## Hướng dẫn hiện tại — backend21 và M2 build21 (07/12/2026, UTC+7)
+
+Build20 vẫn lỗi trên Locket dù capture200/received4; last_return=null không
+chứng minh app nhận được JSON. Evidence: evidence/20261207-return-unobserved.json.
+Build21 giữ nguyên POST, chuyển locator của ảnh đã nhận tới backend MKC để
+backend trả envelope trực tiếp. Response hook chỉ quan sát header; không còn
+phụ thuộc hook sửa body hay GET/readback. Không gửi ảnh hoặc tăng ô lần nữa.
+
+BẮT BUỘC Render Manual Deploy latest commit trước. /healthz phải hiện
+build=20261207_m0_m1_21 và native_result=true. Sau đó thay M2, tải lại3script:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_21
+Giữ UI13, M1 tắt, token hiện tại và MITM đúng module. Chụp một ảnh Noel rồi
+đọc /status. backend_response/HTTP200/marker=true chứng minh header phản hồi
+backend đã được thấy; chưa chứng minh Locket chấp nhận/hiển thị ảnh.
+
+Nếu markertrue/HTTP200 vẫn lỗi, trang setup có profile "Tối giản output_url".
+Để trống token đã lưu, chọn profile, Lưu và thử lại. Giữ tiến độ khi cùng token.
+Hai schema đều thử nghiệm, không tuyên bố đã hoạt động trên iPhone. Cài đặt,
+ý nghĩa status, giới hạn và rollback chi tiết: BACKEND.txt. Bên dưới là lịch sử.
+
 ## GET trả502 sau capture thành công — M2 build 20 (07/12/2026, UTC+7)
 
 Log người dùng xác nhận capture200/received4 nhưng GET kết quả trả502 sau317ms.

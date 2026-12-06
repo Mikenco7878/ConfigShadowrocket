@@ -186,7 +186,9 @@ test('HTTP session API requires auth, returns PNG previews and keeps the legacy 
   const { request } = await httpServer(t);
   const health = await request('/healthz');
   assert.equal(health.status, 200);
-  assert.equal((await health.json()).build, '20261206_m0_m1_15');
+  const healthBody = await health.json();
+  assert.equal(healthBody.build, '20261207_m0_m1_21');
+  assert.equal(healthBody.native_result, true);
   const unauthorized = await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID }, 'POST', false);
   assert.equal(unauthorized.status, 401);
   const response = await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID });
@@ -279,4 +281,112 @@ test('source download errors and ambiguous input cannot consume a session slot',
   const rejected = await request('/v1/photobooth/sessions/' + created.session_id + '/photos', { image_url: 'https://not-approved.invalid/photo' });
   assert.equal(rejected.status, 400);
   assert.equal((await rejected.json()).error.code, 'IMAGE_URL_NOT_ALLOWED');
+});
+
+test('native results bind each ticket to its accepted slot and replay without changing session data', async t => {
+  const sessions = store(t, { renderAcknowledgement: async () => photos[0] });
+  const initial = create(sessions);
+  const locator = { session_id: initial.session_id, received: 1, ticket: 'a'.repeat(43) };
+  assert.throws(() => sessions.nativeResult(locator), error => error.code === 'RESULT_NOT_FOUND');
+  let first;
+  for (let index = 0; index < 4; index++) {
+    const receipt = await sessions.capture(initial.session_id, { image: encoded[index] });
+    const input = { session_id: initial.session_id, received: index + 1, ticket: ticket(receipt.preview_url) };
+    if (!first) first = input;
+    const before = sessions.stats(), status = sessions.get(initial.session_id);
+    for (const profile of ['legacy', 'minimal']) {
+      const result = sessions.nativeResult({ ...input, profile });
+      assert.equal(result.received, index + 1);
+      assert.equal(result.profile, profile);
+      if (profile === 'minimal') assert.deepEqual(result.envelope, { result: { data: { output_url: receipt.preview_url } } });
+      else {
+        const urls = Object.fromEntries(['outputUrl', 'output_url', 'imageUrl', 'image_url', 'url'].map(key => [key, receipt.preview_url]));
+        assert.deepEqual(result.envelope, { result: { ...urls, status: 200, data: { ...urls } } });
+      }
+      assert.deepEqual(sessions.stats(), before);
+      assert.deepEqual(sessions.get(initial.session_id), status);
+    }
+  }
+  assert.equal(sessions.nativeResult(first).received, 1);
+  assert.equal(sessions.get(initial.session_id).received, 4);
+  const foreign = create(sessions), before = sessions.stats();
+  for (const payload of [null, [], {}, { ...first, received: 0 }, { ...first, received: '1' },
+    { ...first, profile: 'PRIVATE' }, { ...first, session_id: '../PRIVATE' },
+    { ...first, ticket: 'PRIVATE' }, { ...first, image: encoded[0] }]) {
+    assert.throws(() => sessions.nativeResult(payload), error => error.code === 'INVALID_INPUT');
+  }
+  for (const payload of [{ ...first, session_id: foreign.session_id }, { ...first, received: 2 },
+    { ...first, ticket: 'a'.repeat(43) }]) {
+    assert.throws(() => sessions.nativeResult(payload), error => error.code === 'RESULT_NOT_FOUND');
+  }
+  assert.deepEqual(sessions.stats(), before);
+  sessions.delete(initial.session_id);
+  assert.throws(() => sessions.nativeResult(first), error => error.code === 'SESSION_NOT_FOUND');
+});
+
+test('native result capabilities expire with their source session', async t => {
+  let clock = 1_000;
+  const sessions = store(t, { now: () => clock, ttlMs: 1_000, renderAcknowledgement: async () => photos[0] });
+  const initial = create(sessions), receipt = await sessions.capture(initial.session_id, { image: encoded[0] });
+  const input = { session_id: initial.session_id, received: 1, ticket: ticket(receipt.preview_url) };
+  assert.equal(sessions.nativeResult(input).received, 1);
+  clock += 1_001;
+  assert.throws(() => sessions.nativeResult(input), error => error.code === 'SESSION_NOT_FOUND');
+  assert.deepEqual(sessions.stats(), { sessions: 0, images: 0, stored_bytes: 0 });
+});
+
+test('native POST endpoints deliver actual accepted PNG URLs with owner auth and no second capture', async t => {
+  const { request } = await httpServer(t, { sessionOptions: { renderAcknowledgement: async () => photos[0] } });
+  const initial = await (await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID })).json();
+  const sessionPath = '/v1/photobooth/sessions/' + initial.session_id;
+  const receipt = await (await request(sessionPath + '/photos', { image: encoded[0] })).json();
+  const input = { session_id: initial.session_id, received: 1, ticket: ticket(receipt.preview_url) };
+  for (const endpoint of ['/generateFilteredImage', '/applyFilter?test=1']) {
+    for (const profile of ['legacy', 'minimal']) {
+      const response = await request(endpoint, { ...input, profile });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('x-mkc-ptb-result'), 'native-v1');
+      assert.equal(response.headers.get('x-mkc-ptb-received'), '1');
+      assert.equal(response.headers.get('x-mkc-ptb-profile'), profile);
+      const body = await response.json();
+      assert.equal(body.result.data.output_url, receipt.preview_url);
+      const png = await request(new URL(body.result.data.output_url).pathname, undefined, 'GET', false);
+      assert.equal(png.headers.get('content-type'), 'image/png');
+      assert.deepEqual(Buffer.from(await png.arrayBuffer()), photos[0]);
+      assert.equal((await (await request(sessionPath)).json()).received, 1);
+    }
+  }
+  const unauthorized = await request('/generateFilteredImage', input, 'POST', false);
+  assert.equal(unauthorized.status, 401);
+  assert.equal(unauthorized.headers.get('x-mkc-ptb-result'), 'native-v1');
+  assert.equal(unauthorized.headers.get('x-mkc-ptb-error'), 'UNAUTHORIZED');
+  assert(!(await unauthorized.text()).includes(token));
+});
+
+test('native POST rejects malformed locators and unsupported deployments without consuming slots', async t => {
+  const { request, base } = await httpServer(t);
+  const initial = await (await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID })).json();
+  const input = { session_id: initial.session_id, received: 1, ticket: 'a'.repeat(43) };
+  const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+  const cases = [
+    [await request('/generateFilteredImage', input), 404, 'RESULT_NOT_FOUND'],
+    [await request('/generateFilteredImage', { ...input, image_url: 'PRIVATE' }), 400, 'INVALID_INPUT'],
+    [await request('/generateFilteredImage'), 405, 'METHOD_NOT_ALLOWED'],
+    [await fetch(base + '/generateFilteredImage', { method: 'POST', headers, body: '{PRIVATE' }), 400, 'INVALID_JSON'],
+    [await fetch(base + '/generateFilteredImage', { method: 'POST', headers, body: ' '.repeat(4097) }), 413, 'REQUEST_TOO_LARGE'],
+    [await fetch(base + '/generateFilteredImage', { method: 'POST', headers: { ...headers, 'content-type': 'text/plain' }, body: 'PRIVATE' }), 415, 'UNSUPPORTED_MEDIA_TYPE']
+  ];
+  for (const [response, status, code] of cases) {
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('x-mkc-ptb-error'), code);
+    const text = await response.text();
+    assert.equal(JSON.parse(text).error.code, code);
+    assert(!text.includes('PRIVATE'));
+    assert(!text.includes(token));
+  }
+  assert.equal((await (await request('/v1/photobooth/sessions/' + initial.session_id)).json()).received, 0);
+  const { request: disabled } = await httpServer(t, { publicOrigin: undefined });
+  const response = await disabled('/applyFilter', input);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'SESSIONS_NOT_CONFIGURED');
 });

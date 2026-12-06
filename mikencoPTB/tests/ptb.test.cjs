@@ -516,11 +516,18 @@ test('module regexes match only intended hosts/paths; attributes and local scrip
         assert(line.includes('timeout=60'));
       }
       if (name === 'mkc_ptb_native_return') {
-        const url = 'https://mkc-photobooth.onrender.com/v1/photobooth/sessions/12345678-abcd-4000-8000-123456789abc';
-        assert(regex.test(url));
-        for (const wrong of [url + '/photos', url + '?x=1', url + '#x', url.replace('onrender.com', 'onrender.com.evil'), url.replace('https:', 'http:')]) assert(!regex.test(wrong));
+        for (const host of ['api.locketcamera.com', 'us-central1-locket-4252a.cloudfunctions.net', 'mkc-photobooth.onrender.com']) {
+          for (const endpoint of ['generateFilteredImage', 'applyFilter']) {
+            const url = `https://${host}/${endpoint}`;
+            assert(regex.test(url)); assert(regex.test(url + '?x=1'));
+            assert(regex.test(`https://${host}:443/${endpoint}`));
+            for (const wrong of [url + '/extra', url + '#x', url.replace(host, host + '.evil'), url.replace('https:', 'http:')]) assert(!regex.test(wrong));
+          }
+        }
+        assert(!regex.test('https://mkc-photobooth.onrender.com/v1/photobooth/sessions/12345678-abcd-4000-8000-123456789abc'));
         assert(line.includes('type=http-response'));
-        assert(line.includes('max-size=16384'));
+        assert(line.includes('requires-body=false'));
+        assert(!line.includes('max-size='));
         assert(text.includes('hostname = %APPEND% api.locketcamera.com, us-central1-locket-4252a.cloudfunctions.net, mkc-photobooth.onrender.com'));
       }
       if (name === 'mkc_ptb_setup') {
@@ -528,8 +535,8 @@ test('module regexes match only intended hosts/paths; attributes and local scrip
         for (const url of ['https://mkc-ptb-setup.invalid/', 'http://mkc-ptb-setup.invalid.evil/', 'http://mkc-ptb-setup.invalid/save?x=1', 'http://mkc-ptb-setup.invalid/status?token=SECRET', 'http://mkc-ptb-setup.invalid/status/extra']) assert(!regex.test(url));
         assert(line.includes('max-size=8192'));
         assert(!regex.test('http://mkc-ptb-setup.invalid/preview?url=SECRET'));
-        assert(scriptUrl.endsWith('ptb_backend_setup.js?v=20261207_m0_m1_20'));
-        assert(text.includes('# Build: 20261207_m0_m1_20'));
+        assert(scriptUrl.endsWith('ptb_backend_setup.js?v=20261207_m0_m1_21'));
+        assert(text.includes('# Build: 20261207_m0_m1_21'));
         assert(text.includes('mkc-ptb-setup.invalid = 198.18.0.1'));
       }
     }

@@ -43,18 +43,22 @@ export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sess
       response.end(Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
     let acquired = false;
+    let nativeReturnRoute = false;
     let timer;
     const abort = new AbortController();
     response.once('close', () => { if (!response.writableFinished) abort.abort(new Error('Client disconnected.')); });
     try {
       if (request.method === 'GET' && request.url === '/healthz') {
-        send(200, { status: 'ok', active, build: '20261206_m0_m1_15' });
+        send(200, { status: 'ok', active, build: '20261207_m0_m1_21', native_result: true });
         return;
       }
       const sessionRoute = /^\/v1\/photobooth\/sessions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/photos)?$/.exec(request.url || '');
       const imageRoute = /^\/v1\/photobooth\/images\/([A-Za-z0-9_-]{43})\.png$/.exec(request.url || '');
       const createSession = request.url === '/v1/photobooth/sessions';
-      if (request.url !== '/v1/process-image' && !sessionRoute && !imageRoute && !createSession) {
+      const nativeResult = /^\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$/.test(request.url || '');
+      nativeReturnRoute = nativeResult;
+      if (nativeResult) response.setHeader('x-mkc-ptb-result', 'native-v1');
+      if (request.url !== '/v1/process-image' && !sessionRoute && !imageRoute && !createSession && !nativeResult) {
         throw new ImageError(404, 'NOT_FOUND', 'Unknown backend endpoint.');
       }
       if (imageRoute) {
@@ -73,7 +77,7 @@ export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sess
       if (!authorization || !timingSafeEqual(digest(authorization[1]), expectedToken)) {
         throw new ImageError(401, 'UNAUTHORIZED', 'Valid backend authorization is required.');
       }
-      if (sessionRoute || createSession) {
+      if (sessionRoute || createSession || nativeResult) {
         if (!booth) throw new ImageError(503, 'SESSIONS_NOT_CONFIGURED', 'Set IMAGE_PUBLIC_ORIGIN to enable sessions.');
         if (sessionRoute && !sessionRoute[2] && request.method === 'GET') {
           send(200, booth.get(sessionRoute[1]));
@@ -97,6 +101,15 @@ export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sess
         throw new ImageError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use uncompressed application/json.');
       }
       if (Number(request.headers['content-length']) > MAX_REQUEST_BYTES) throw new ImageError(413, 'REQUEST_TOO_LARGE', 'Request exceeds the upload size limit.');
+      if (nativeResult) {
+        // The native return request contains a locator, never a photo or prompt.
+        if (Number(request.headers['content-length']) > 4096) throw new ImageError(413, 'REQUEST_TOO_LARGE', 'Result locator exceeds the size limit.');
+        const result = booth.nativeResult(await readBody(request, 4096));
+        response.setHeader('x-mkc-ptb-received', String(result.received));
+        response.setHeader('x-mkc-ptb-profile', result.profile);
+        send(200, result.envelope);
+        return;
+      }
       if (active >= 1) {
         response.setHeader('retry-after', '2');
         throw new ImageError(503, 'SERVER_BUSY', 'Image processing capacity is currently full.');
@@ -126,6 +139,7 @@ export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sess
         ? new ImageError(504, 'PROCESSING_TIMEOUT', 'Image processing timed out.')
         : error instanceof ImageError ? error : new ImageError(500, 'INTERNAL_ERROR', 'Image processing failed.');
       response.setHeader('connection', 'close');
+      if (nativeReturnRoute) response.setHeader('x-mkc-ptb-error', failure.code);
       // Do not expose image data, internal exceptions or credentials.
       send(failure.status, { error: { code: failure.code, message: failure.message } });
     } finally {

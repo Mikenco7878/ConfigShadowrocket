@@ -99,6 +99,27 @@ export function createPhotoboothSessions({ publicOrigin, ttlMs = 15 * 60_000, ma
 
     get(id) { return snapshot(find(id)); },
 
+    nativeResult(payload) {
+      if (!record(payload, ['session_id', 'received', 'ticket', 'profile']) ||
+          typeof payload.session_id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(payload.session_id) ||
+          !Number.isInteger(payload.received) || payload.received < 1 || payload.received > 4 ||
+          typeof payload.ticket !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(payload.ticket) ||
+          (payload.profile !== undefined && !['legacy', 'minimal'].includes(payload.profile))) {
+        throw new ImageError(400, 'INVALID_INPUT', 'Provide an accepted session, slot and result ticket.');
+      }
+      const session = find(payload.session_id);
+      if (session.tickets[payload.received - 1] !== payload.ticket || !images.has(payload.ticket)) {
+        throw new ImageError(404, 'RESULT_NOT_FOUND', 'The accepted result was not found in this session.');
+      }
+      // Read only: a result replay cannot advance progress or generate an image.
+      const profile = payload.profile || 'legacy';
+      const url = origin + '/v1/photobooth/images/' + payload.ticket + '.png';
+      const urls = { outputUrl: url, output_url: url, imageUrl: url, image_url: url, url };
+      const envelope = profile === 'minimal' ? { result: { data: { output_url: url } } }
+        : { result: { ...urls, status: 200, data: { ...urls } } };
+      return { received: payload.received, profile, envelope };
+    },
+
     async capture(id, payload, { signal } = {}) {
       const session = find(id);
       if (!record(payload, ['image', 'image_url', 'capture_id']) ||

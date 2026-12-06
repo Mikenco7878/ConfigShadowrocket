@@ -15,7 +15,7 @@
     $done(value);
   }
   function record(state, received) {
-    var value = { build: "20261207_m0_m1_20", state: state, recorded_at: new Date().toISOString(),
+    var value = { build: "20261207_m0_m1_21", state: state, recorded_at: new Date().toISOString(),
       received: typeof received === "number" ? received : null,
       backend_http_status: backendStatus, backend_error_code: backendCode,
       phase: backendPhase, transport_error: transportError, response_body_kind: bodyKind,
@@ -186,29 +186,31 @@
             body.status !== (body.received === 4 ? "complete" : "collecting") ||
             typeof body.preview_url !== "string" || body.preview_url.indexOf(prefix) !== 0 ||
             !/^[A-Za-z0-9_-]{43}\.png$/.test(body.preview_url.slice(prefix.length))) return fail("backend_error");
-        // Render only the configured envelope using the real backend preview URL.
+        label("captured", body.received);
+        // The backend returns the envelope itself, using a read-only result POST
+        // with the original native endpoint/method. No response mutation is needed.
+        if (config.backend_origin === "https://mkc-photobooth.onrender.com" && config.response_transport !== "synthetic") {
+          var responseProfile = config.response_profile === "minimal" ? "minimal" : "legacy";
+          var locator = JSON.stringify({ session_id: state.session_id, received: body.received,
+            ticket: body.preview_url.slice(prefix.length, -4), profile: responseProfile });
+          try {
+            $persistentStore.write(JSON.stringify({ build: "20261207_m0_m1_21", state: "awaiting_native_response",
+              recorded_at: new Date().toISOString(), received: body.received, profile: responseProfile,
+              http_status: null, observer_seen: false, backend_marker: false }), "MKC_PTB_LAST_RETURN_V1");
+          } catch (ignored) {}
+          var endpoint = /\/(generateFilteredImage|applyFilter)(?:\?|$)/.exec(request.url)[1];
+          // All locator values are validated ASCII; byte length equals string length.
+          return finish({ url: config.backend_origin + "/" + endpoint, method: "POST",
+            headers: { Authorization: "Bearer " + config.backend_token, Accept: "application/json",
+              "Content-Type": "application/json", Host: "mkc-photobooth.onrender.com",
+              "Content-Length": String(locator.length) }, body: locator });
+        }
         var nativeResponse = JSON.stringify(config.response_template, function (key, value) {
           if (value === "$MKC_PREVIEW_URL") return body.preview_url;
           if (value === "$MKC_RECEIVED") return body.received;
           if (value === "$MKC_TOTAL") return body.total;
           return value;
         });
-        label("captured", body.received);
-        // Use the owner's real GET response on production. The response hook
-        // replaces only the marked receipt with the same configured envelope.
-        // Private/LAN profiles keep the original synthetic path unless updated.
-        if (config.backend_origin === "https://mkc-photobooth.onrender.com" && config.response_transport !== "synthetic") {
-          if (nativeResponse.length > 16384) return fail("native_return_invalid");
-          var nonce = Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-          var pending = JSON.stringify({ origin: config.backend_origin, session_id: state.session_id,
-            nonce: nonce, expires_at: Date.now() + 60000, received: body.received, body: nativeResponse });
-          $persistentStore.write(pending, "MKC_PTB_PENDING_RETURN_V1");
-          if ($persistentStore.read("MKC_PTB_PENDING_RETURN_V1") !== pending) return fail("native_return_storage_failed");
-          return finish({ url: config.backend_origin + "/v1/photobooth/sessions/" + state.session_id,
-            method: "GET", headers: { Authorization: "Bearer " + config.backend_token,
-              Accept: "application/json", Host: "mkc-photobooth.onrender.com", "Content-Length": "0",
-              "X-MKC-PTB-Return": nonce }, body: "" });
-        }
         finish({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: nativeResponse } });
       });
     }

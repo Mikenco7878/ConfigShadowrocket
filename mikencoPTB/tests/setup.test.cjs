@@ -27,7 +27,7 @@ function run(request, values = new Map(), storage = true, options = {}) {
     assert(log.startsWith('[MKC-PTB-SETUP] '));
     const label = JSON.parse(log.slice('[MKC-PTB-SETUP] '.length));
     assert.deepEqual(Object.keys(label).sort(), ['build', 'state']);
-    assert.equal(label.build, '20261207_m0_m1_20');
+    assert.equal(label.build, '20261207_m0_m1_21');
     assert(/^[A-Z_]+$|^(?:page_ready|saved)$/.test(label.state));
     assert(!log.includes(secret));
     assert(!log.includes('PRIVATE_EXCEPTION'));
@@ -43,10 +43,11 @@ function run(request, values = new Map(), storage = true, options = {}) {
   return done[0];
 }
 function open(values) { return run({ url: origin + '/', method: 'GET' }, values); }
-function save(values, { token = secret, nonce, browserOrigin = origin } = {}, options = {}) {
+function save(values, { token = secret, nonce, browserOrigin = origin, profile } = {}, options = {}) {
   const expected = nonce === undefined ? JSON.parse(values.get(nonceKey)).value : nonce;
   return run({ url: origin + '/save', method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: browserOrigin },
-    body: 'nonce=' + encodeURIComponent(expected) + '&token=' + encodeURIComponent(token) }, values, true, options);
+    body: 'nonce=' + encodeURIComponent(expected) + '&token=' + encodeURIComponent(token) +
+      (profile === undefined ? '' : '&profile=' + encodeURIComponent(profile)) }, values, true, options);
 }
 
 test('local setup saves only owner configuration and never echoes or transmits its token', () => {
@@ -95,7 +96,7 @@ test('status is read-only and exposes only allowlisted metadata from private sto
   const before = [...values];
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
   const status = JSON.parse(response.body);
-  assert.equal(status.setup_build, '20261207_m0_m1_20');
+  assert.equal(status.setup_build, '20261207_m0_m1_21');
   assert.equal(status.configuration, 'stored');
   assert.equal(status.last_capture.state, 'backend_transport_error');
   assert.equal(status.last_capture.build, 'unknown');
@@ -361,12 +362,57 @@ test('preview method and URL scope are exact and never accept a user-supplied im
 test('status exposes only fixed return metadata and never the private pending response', () => {
   const values = new Map(); open(values); save(values);
   values.set('MKC_PTB_PENDING_RETURN_V1', JSON.stringify({ body: secret, nonce: secret, session_id: secret }));
-  values.set('MKC_PTB_LAST_RETURN_V1', JSON.stringify({ state: 'applied', http_status: 200, received: 4,
+  values.set('MKC_PTB_LAST_RETURN_V1', JSON.stringify({ state: 'backend_response', http_status: 200, received: 4,
+    profile: 'minimal', backend_marker: true, observer_seen: true,
     body: secret, url: 'https://private.invalid/' + secret, nonce: secret }));
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
-  assert.deepEqual(JSON.parse(response.body).last_return, { state: 'applied', recorded_at: null, http_status: 200, received: 4,
-    request_origin_class: 'unknown', request_method: 'unknown', request_host_class: 'unknown',
-    upstream_content_type: 'unknown', upstream_error_code: null, readback_http_status: null });
+  assert.deepEqual(JSON.parse(response.body).last_return, { state: 'backend_response', recorded_at: null, http_status: 200, received: 4,
+    profile: 'minimal', backend_marker: true, observer_seen: true, error_code: null });
   assert(!response.body.includes(secret));
   assert(!response.body.includes('private.invalid'));
+});
+
+test('profile changes reuse the stored owner token and preserve an active frame', () => {
+  const values = new Map(); open(values); save(values);
+  previewSession(values);
+  const session = values.get('MKC_PTB_ACTIVE_SESSION_V1');
+  for (const profile of ['minimal', 'legacy']) {
+    const page = open(values).response.body;
+    assert(page.includes('<select id="profile"'));
+    assert(!page.includes(secret));
+    const response = save(values, { token: '', profile }).response;
+    assert.equal(response.status, 200);
+    const config = JSON.parse(values.get(configKey));
+    assert.equal(config.backend_token, secret);
+    assert.equal(config.response_profile, profile);
+    assert.equal(JSON.parse(response.body).response_profile, profile);
+    assert.equal(values.get('MKC_PTB_ACTIVE_SESSION_V1'), session);
+    assert(!response.body.includes(secret));
+    if (profile === 'minimal') assert.deepEqual(config.response_template,
+      { result: { data: { output_url: '$MKC_PREVIEW_URL' } } });
+  }
+  open(values); save(values, { token: 'another_synthetic_key_'.repeat(3) });
+  assert.equal(values.get('MKC_PTB_ACTIVE_SESSION_V1'), 'null');
+});
+
+test('empty tokens require an existing valid configuration and invalid profile changes are rejected', () => {
+  for (const prior of [undefined, '{PRIVATE', JSON.stringify({ backend_token: secret })]) {
+    const values = new Map();
+    if (prior !== undefined) values.set(configKey, prior);
+    open(values);
+    assert.notEqual(save(values, { token: '', profile: 'minimal' }).response.status, 200);
+    assert.equal(values.get(configKey), prior);
+  }
+  for (const variant of ['invalid', 'nonce', 'duplicate']) {
+    const values = new Map(); open(values); save(values); open(values);
+    const prior = values.get(configKey);
+    const result = variant === 'duplicate' ? run({ url: origin + '/save', method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: origin },
+      body: 'nonce=' + JSON.parse(values.get(nonceKey)).value + '&profile=minimal&profile=legacy' }, values)
+      : save(values, { token: '', profile: variant === 'invalid' ? 'PRIVATE_PROFILE' : 'minimal',
+        ...(variant === 'nonce' ? { nonce: 'wrong' } : {}) });
+    assert.notEqual(result.response.status, 200);
+    assert(!result.response.body.includes('PRIVATE_PROFILE'));
+    assert.equal(values.get(configKey), prior);
+  }
 });

@@ -301,7 +301,7 @@ test('diagnostic storage failures cannot break a capture and actual session read
   }
 });
 
-test('production captures return a clean marked owner GET and keep synthetic mode explicitly selectable', async () => {
+test('production captures return a same-method native POST while synthetic mode remains selectable', async () => {
   const own = 'https://mkc-photobooth.onrender.com';
   for (const synthetic of [false, true]) {
     const config = { ...profile, backend_origin: own, ...(synthetic ? { response_transport: 'synthetic' } : {}) };
@@ -311,32 +311,32 @@ test('production captures return a clean marked owner GET and keep synthetic mod
     await result.done;
     const output = result.results[0];
     if (synthetic) { assert.equal(output.response.status, 200); continue; }
-    assert.equal(output.method, 'GET'); assert.equal(output.body, '');
-    assert.equal(output.url, own + '/v1/photobooth/sessions/' + sessionId);
+    assert.equal(output.method, 'POST');
+    assert.equal(output.url, own + '/generateFilteredImage');
     assert.equal(output.headers.Authorization, 'Bearer ' + config.backend_token);
-    assert.deepEqual(Object.keys(output.headers).sort(), ['Accept', 'Authorization', 'Content-Length', 'Host', 'X-MKC-PTB-Return']);
+    assert.equal(output.headers['Content-Length'], String(Buffer.byteLength(output.body)));
+    assert.deepEqual(Object.keys(output.headers).sort(), ['Accept', 'Authorization', 'Content-Length', 'Content-Type', 'Host']);
+    assert.deepEqual(JSON.parse(output.body), { session_id: sessionId, received: 1, ticket, profile: 'legacy' });
     assert(!JSON.stringify(output).includes('PRIVATE_'));
-    const pending = JSON.parse(result.values.get('MKC_PTB_PENDING_RETURN_V1'));
-    assert.equal(pending.nonce, output.headers['X-MKC-PTB-Return']);
-    assert(!pending.body.includes(config.backend_token));
+    assert(!output.body.includes(config.backend_token));
+    assert(!result.values.has('MKC_PTB_PENDING_RETURN_V1'));
+    assert.equal(JSON.parse(result.values.get('MKC_PTB_LAST_RETURN_V1')).state, 'awaiting_native_response');
   }
 });
 
-test('rewritten GET carries the target authority and an explicitly empty body across the host change', async t => {
+test('native POST carries only the accepted locator with correct authority and byte framing', async t => {
   const http = require('node:http');
   const own = 'https://mkc-photobooth.onrender.com';
   const gateway = http.createServer((input, output) => {
-    // Model a gateway which refuses retained native authority/body framing.
-    if (input.headers.host !== 'mkc-photobooth.onrender.com' || input.headers['content-length'] !== '0') {
-      output.writeHead(502).end('Incorrect upstream routing or framing'); return;
-    }
-    assert.equal(input.method, 'GET');
+    assert.equal(input.headers.host, 'mkc-photobooth.onrender.com');
+    assert.equal(input.method, 'POST'); assert.equal(input.url, '/generateFilteredImage');
     assert.equal(input.headers.authorization, 'Bearer ' + profile.backend_token);
     assert.equal(input.headers.cookie, undefined);
-    let bytes = 0;
-    input.on('data', chunk => { bytes += chunk.length; });
+    let body = '';
+    input.on('data', chunk => { body += chunk; });
     input.on('end', () => {
-      assert.equal(bytes, 0);
+      assert.equal(Buffer.byteLength(body), Number(input.headers['content-length']));
+      assert.deepEqual(Object.keys(JSON.parse(body)).sort(), ['profile', 'received', 'session_id', 'ticket']);
       output.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
     });
   });
@@ -357,7 +357,7 @@ test('rewritten GET carries the target authority and an explicitly empty body ac
   assert.equal(status, 200);
 });
 
-test('real owner GET responses map all four captures without another upload or a native credential', async t => {
+test('backend returns native JSON for four accepted photos without requiring a response rewrite', async t => {
   const { createImageServer } = await import('../../fix/image-backend/server.mjs');
   const sharp = require('../../fix/image-backend/node_modules/sharp');
   const own = 'https://mkc-photobooth.onrender.com';
@@ -373,23 +373,35 @@ test('real owner GET responses map all four captures without another upload or a
     fetch(local + new URL(options.url).pathname, { method: 'POST', headers: options.headers, body: options.body })
       .then(async r => callback(null, { status: r.status }, await r.text())).catch(error => callback(error));
   };
-  let last;
+  let last, lastRequest;
   for (const [index, background] of ['red','green','blue','yellow'].entries()) {
     const png = await sharp({ create: { width: 24, height: 24, channels: 3, background } }).png().toBuffer();
     const result = execute({ values, config, input: request(png.toString('base64')), post });
     await result.done;
-    const rewritten = result.results[0];
-    const raw = await fetch(local + new URL(rewritten.url).pathname, { method: rewritten.method, headers: rewritten.headers });
+    lastRequest = result.results[0];
+    const raw = await fetch(local + new URL(lastRequest.url).pathname, {
+      method: lastRequest.method, headers: lastRequest.headers, body: lastRequest.body });
+    assert.equal(raw.status, 200);
+    assert.equal(raw.headers.get('x-mkc-ptb-received'), String(index + 1));
+    const text = await raw.text();
+    last = JSON.parse(text);
     const done = [];
-    vm.runInNewContext(returnSource, { $request: rewritten, $response: { status: raw.status, body: await raw.text() },
+    vm.runInNewContext(returnSource, { $request: lastRequest, $response: { status: raw.status, headers: Object.fromEntries(raw.headers) },
       $persistentStore: { read: k => values.get(k), write: (v,k) => { values.set(k,v); return true; } },
-      console: { log() {} }, $done: v => done.push(v) }, { timeout: 1000 });
-    assert.equal(done.length, 1); assert.equal(done[0].status, 200);
-    last = JSON.parse(done[0].body); assert.equal(last.result.count, index + 1);
-    assert.equal(JSON.parse(values.get('MKC_PTB_LAST_RETURN_V1')).state, 'applied');
+      console: { log() {} }, $done: v => done.push(JSON.parse(JSON.stringify(v))) }, { timeout: 1000 });
+    assert.deepEqual(done, [{}]);
+    assert.equal(last.result.data.output_url, last.result.image_url);
+    assert.equal(JSON.parse(values.get('MKC_PTB_LAST_RETURN_V1')).state, 'backend_response');
   }
   assert.equal(posts.filter(url => url.endsWith('/photos')).length, 4);
   assert.equal(posts.filter(url => url.endsWith('/sessions')).length, 1);
+  const replay = await fetch(local + '/generateFilteredImage', {
+    method: 'POST', headers: lastRequest.headers, body: lastRequest.body });
+  assert.equal((await replay.json()).result.image_url, last.result.image_url);
+  const session = JSON.parse(values.get(sessionKey));
+  const progress = await (await fetch(local + '/v1/photobooth/sessions/' + session.session_id, {
+    headers: { Authorization: 'Bearer ' + config.backend_token } })).json();
+  assert.equal(progress.received, 4);
   const final = await fetch(local + new URL(last.result.imageUrl).pathname);
   assert.equal((await sharp(Buffer.from(await final.arrayBuffer())).metadata()).width, 1254);
 });
