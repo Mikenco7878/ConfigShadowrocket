@@ -1,5 +1,32 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
+THU RESPONSE CỦA BẢN PTB ĐANG HOẠT ĐỘNG — REF01
+Cấu hình tham chiếu người dùng gửi dùng URL Rewrite 307 từ generateFilteredImage
+trên hai host Locket sang https://tocams.xyz/generateFilteredImage. Không có script
+response generateFilteredImage trong cấu hình đó; body do server trả qua kết nối
+HTTP thật. Điều này chưa cho biết schema, cũng chưa chứng minh 307 là nguyên nhân
+lỗi MKC. Không sử dụng hoặc lưu mã truy cập riêng trong cấu hình tham chiếu.
+
+REF01 quan sát đúng response tại đích chuyển hướng, không thay backend MKC/M227:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_reference_debug.module?v=20261207_ref_01
+1. Tắt hai module MKC UI/M2 và M1 cũ để tránh chúng bắt request chụp của bản gốc.
+   Giữ bật bản PTB đang hoạt động của bạn. Import thêm riêng REF01.
+2. Giữ HTTPS Decryption và chứng chỉ đã tin cậy; REF01 chỉ thêm MITM tocams.xyz.
+   Không cần nhập mã truy cập/token vào REF01, không đổi server hoặc filter gốc.
+3. Chụp một bộ PTB bằng bản đang hoạt động. Lấy riêng dòng [MKC-PTB-REF] có
+   phase=response lúc ảnh1 hiện ACK và lúc ảnh4 hiện ảnh ghép. Ghi kèm lần nào là
+   ACK/ảnh ghép để không nhầm JSON lỗi HTTP200 thành thành công. Không gửi log toàn
+   phiên, URL riêng, request body, Authorization/Cookie hoặc ảnh cá nhân.
+4. Nếu không có dòng REF, hoặc bật probe làm PTB lỗi: tắt REF01 và báo tình trạng.
+   Không tắt xác minh TLS, không vượt pinning, không tăng max-size vô hạn.
+5. Tắt REF01 ngay sau khi lấy đủ hai dòng; giữ cấu hình đang hoạt động như trước.
+
+Probe không gọi $httpClient, không đọc/ghi storage, không tải ảnh và chỉ $done({})
+một lần. Chỉ xuất field allowlist/kiểu, HTTP status, loại content và phân loại URL;
+key lạ bị che. JSON lỗi không in parser exception. SSE giới hạn4frame/128line;
+body tối đa8MiB để bao quát ảnh5MiB dạng base64, lớn hơn có thể bỏ qua hook.
+Metadata là dữ liệu đối chiếu, không tự chứng minh ảnh đã hiển thị trên iPhone.
+
 KẾT QUẢ THIẾT BỊ BUILD27 — CHƯA SỬA XONG
 Người dùng xác nhận Build27 vẫn báo không thể áp dụng bộ lọc. captured=4 và
 result_ready/HTTP200 không chứng minh native đã nhận/giải mã JSON. last_image=null

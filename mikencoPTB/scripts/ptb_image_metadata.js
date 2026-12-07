@@ -1,6 +1,8 @@
 // Shadowrocket M1 probe. No network, storage writes, payload values or traffic changes.
 // Build 15: bounded transport hints, fixed source-host classes and auth presence.
+// REF01: optional observation of the owner's existing reference-backend response.
 (function () {
+  var reference = typeof $argument === "string" && $argument === "reference-metadata";
   var MAX_BYTES = 8388608;
   // Unknown/dynamic keys are masked too: a JSON key can itself contain a secret.
   var FIELD_NAMES = ("data result error status code message details filter filter_id filterId filterID filters " +
@@ -12,7 +14,8 @@
     "client_id clientId installation_id installationId device_id deviceId token access_token refresh_token " +
     "authorization cookie headers auth metadata options parameters prompt seed version format images " +
     "thumbnail thumbnail_url thumbnailUrl created_at createdAt expires_at expiresAt success operation " +
-    "imageData image_data imageBytes base64 b64 dataURL dataUrl").split(" ");
+    "imageData image_data imageBytes base64 b64 dataURL dataUrl " +
+    "filter_type output_urls image_urls is_gold is_locked requires_gold unlocked out_of_credits ai_credits").split(" ");
   var OPAQUE = /^(?:token|access_token|refresh_token|authorization|cookie|headers|auth|prompt)$/;
   var IMAGE_FIELDS = /^(?:image|imageData|image_data|imageBytes|base64|b64|dataURL|dataUrl|image_url|imageUrl|imageURL|original_image|originalImage|original_image_url|originalImageUrl|input_image|inputImage|input_url|inputUrl|source_url|sourceUrl|photo|photo_url|photoUrl|output_image|outputImage|output_url|outputUrl|output_image_url|outputImageUrl|url|uri|downloadURL)$/;
 
@@ -28,9 +31,25 @@
   }
 
   function sourceClass(value) {
+    if (reference && /^https:\/\/tocams\.xyz(?::443)?\//i.test(value)) return "reference_backend";
     if (/^https:\/\/firebasestorage\.googleapis\.com(?::443)?\//i.test(value)) return "firebase_storage";
     if (/^https:\/\/storage\.googleapis\.com(?::443)?\//i.test(value)) return "google_storage";
     return /^https?:\/\//i.test(value) ? "other_http_origin" : "not_http_url";
+  }
+
+  function referenceUrlShape(value) {
+    // Fixed labels only: never print a host, filename, object key or query value.
+    var match = /^https?:\/\/[^/?#]+(\/[^?#]*)?(?:\?([^#]*))?/i.exec(value);
+    if (!match) return { empty: value.length === 0 };
+    var path = match[1] || "/";
+    return {
+      path_class: /^\/v0\/b\/locket-filters\/o\//.test(path) ? "firebase_filter_object" :
+        /^\/v0\/b\/[^/]+\/o\//.test(path) ? "firebase_other_object" :
+        /^\/(?:LocketCloud\/)?ai-filters\//.test(path) ? "ai_filters" :
+        /^\/v1\/photobooth\/images\//.test(path) ? "mkc_photobooth_image" : "other",
+      extension: /\.png$/i.test(path) ? "png" : /\.jpe?g$/i.test(path) ? "jpeg" : /\.webp$/i.test(path) ? "webp" : "other",
+      has_query: match[2] !== undefined
+    };
   }
 
   function persistedBridgeState() {
@@ -90,7 +109,12 @@
         if (allowed && IMAGE_FIELDS.test(key) && typeof child === "string") {
           field.transport = transportOf(child);
           field.source_class = sourceClass(child);
+          if (reference) {
+            var urlShape = referenceUrlShape(child);
+            Object.keys(urlShape).forEach(function (name) { field[name] = urlShape[name]; });
+          }
         }
+        if (reference && key === "status" && typeof child === "number" && child % 1 === 0 && child >= 100 && child <= 599) field.http_status = child;
         fields.push(field);
         if (allowed && !OPAQUE.test(key)) visit(child, path, depth + 1);
       });
@@ -100,14 +124,16 @@
   }
 
   try {
-    if (typeof $argument !== "string" || $argument !== "metadata") throw new Error("Disabled");
+    if (typeof $argument !== "string" || ($argument !== "metadata" && !reference)) throw new Error("Disabled");
     var request = typeof $request === "object" && $request ? $request : {};
-    var match = /^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(generateFilteredImage|applyFilter)(?:\?[^#]*)?$/.exec(request.url || "");
+    var match = reference
+      ? /^https:\/\/tocams\.xyz\/(generateFilteredImage)(?:\?[^#]*)?$/.exec(request.url || "")
+      : /^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(generateFilteredImage|applyFilter)(?:\?[^#]*)?$/.exec(request.url || "");
     if (!match) throw new Error("Outside scope");
     var response = typeof $response === "object" && $response ? $response : null;
     var current = response || request;
     var rawType = header(current.headers, "content-type").split(";")[0].trim().toLowerCase();
-    var types = ["application/json", "application/octet-stream", "application/protobuf", "application/x-protobuf", "multipart/form-data", "application/x-www-form-urlencoded", "image/jpeg", "image/png", "image/webp", "text/plain"];
+    var types = ["application/json", "application/octet-stream", "application/protobuf", "application/x-protobuf", "multipart/form-data", "application/x-www-form-urlencoded", "image/jpeg", "image/png", "image/webp", "text/plain", "text/event-stream"];
     var contentType = types.indexOf(rawType) !== -1 ? rawType : rawType ? "other" : "unknown";
     var declared = header(current.headers, "content-length");
     var body = current.body;
@@ -115,20 +141,29 @@
       body && typeof body.byteLength === "number" && body.byteLength <= MAX_BYTES ? body.byteLength : null;
     var status = response ? /^(?:HTTP\/\d(?:\.\d)?\s+)?([1-5][0-9]{2})(?:\s|$)/.exec(String(response.statusCode || response.status || "")) : null;
     var summary = {
-      build: "20261206_m0_m1_15",
+      build: reference ? "20261207_ref_01" : "20261206_m0_m1_15",
       phase: response ? "response" : "request",
       path: "/" + match[1],
-      request_host_class: request.url.indexOf("https://api.locketcamera.com/") === 0 ? "locket_api" : "locket_cloud_function",
+      request_host_class: reference ? "reference_backend" : request.url.indexOf("https://api.locketcamera.com/") === 0 ? "locket_api" : "locket_cloud_function",
       native_bearer_present: /^Bearer\s+\S+$/i.test(header(request.headers, "authorization")),
       method: /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(request.method || "") ? request.method : "unknown",
       content_type: contentType,
       declared_bytes: /^[0-9]{1,9}$/.test(declared) ? Number(declared) : null,
       body_bytes: bytes,
       body_state: body === undefined || body === null ? "unavailable" : bytes === null ? "over_limit_or_unknown" : "not_inspected",
-      persisted_bridge_config: persistedBridgeState(),
+      persisted_bridge_config: reference ? "not_read" : persistedBridgeState(),
       mkc_template_in_allowed_fields: null,
       fields: []
     };
+    if (reference) {
+      delete summary.native_bearer_present;
+      delete summary.persisted_bridge_config;
+      delete summary.mkc_template_in_allowed_fields;
+      var accept = header(request.headers, "accept").toLowerCase();
+      summary.request_accept = accept.length > 1024 ? "other" : accept === "*/*" ? "any" :
+        /^application\/json(?:\s*;[^,]*)?$/.test(accept) ? "json" :
+        /^text\/event-stream(?:\s*;[^,]*)?$/.test(accept) ? "event_stream" : accept ? "other" : "missing";
+    }
     if (response) summary.http_status = status ? Number(status[1]) : null;
     if (typeof body === "string" && bytes !== null && contentType === "application/json") {
       if (!body.length) summary.body_state = "empty";
@@ -139,6 +174,10 @@
           summary.fields = shape.fields;
           summary.fields_truncated = shape.fields_truncated;
           summary.mkc_template_in_allowed_fields = shape.mkc_template_in_allowed_fields;
+          if (reference) {
+            delete summary.mkc_template_in_allowed_fields;
+            summary.root_type = parsed === null ? "null" : Array.isArray(parsed) ? "array" : typeof parsed;
+          }
           summary.body_state = "json_shape_only";
           if (response && parsed && parsed.error && typeof parsed.error === "object") {
             var errorStatus = parsed.error.status || parsed.error.code;
@@ -148,7 +187,26 @@
         } catch (error) { summary.body_state = "invalid_json"; }
       }
     }
-    console.log("[MKC-PTB-M1] " + JSON.stringify(summary));
+    if (reference && typeof body === "string" && bytes !== null && contentType === "text/event-stream") {
+      summary.body_state = "sse_shape_only";
+      summary.frames = [];
+      // Bound frame count and scanning; never log event text or parser exceptions.
+      var start = 0, scanned = 0, next;
+      while (start < body.length && scanned < 128 && summary.frames.length < 4) {
+        next = body.indexOf("\n", start);
+        if (next < 0) next = body.length;
+        var line = body.slice(start, next).replace(/\r$/, "");
+        start = next + 1; scanned++;
+        if (line.indexOf("data:") !== 0) continue;
+        try {
+          var frame = JSON.parse(line.slice(5).trim());
+          summary.frames.push(fieldsOf(frame));
+        } catch (ignored) { summary.sse_has_unparsed_data = true; }
+      }
+      summary.frames_truncated = start < body.length;
+      delete summary.fields;
+    }
+    console.log((reference ? "[MKC-PTB-REF] " : "[MKC-PTB-M1] ") + JSON.stringify(summary));
   } catch (error) {
     // No raw exception messages: parsers can embed fragments of the input.
   }

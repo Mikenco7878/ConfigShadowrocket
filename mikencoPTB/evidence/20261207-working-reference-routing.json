@@ -1,0 +1,20 @@
+{
+  "source": "user-supplied-installed-reference-module",
+  "private_configuration_saved": false,
+  "private_access_key_used_by_agent": false,
+  "photo_processing_redirect": {
+    "from_hosts": ["api.locketcamera.com", "us-central1-locket-4252a.cloudfunctions.net"],
+    "from_path": "/generateFilteredImage",
+    "status": 307,
+    "destination_origin": "https://tocams.xyz",
+    "destination_path": "/generateFilteredImage",
+    "destination_query_values_saved": false
+  },
+  "reference_generation_response_script_declared": false,
+  "reference_destination_in_supplied_mitm": false,
+  "working_reference_reported_by_user": true,
+  "successful_response_schema_available": false,
+  "redirect_as_root_cause_confirmed": false,
+  "mkc_backend_or_bridge_changed": false,
+  "next_evidence": "Two shape-only reference responses paired with actual ACK and composite display."
+}
