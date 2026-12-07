@@ -1,5 +1,29 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
+KẾT QUẢ THIẾT BỊ BUILD27 — CHƯA SỬA XONG
+Người dùng xác nhận Build27 vẫn báo không thể áp dụng bộ lọc. captured=4 và
+result_ready/HTTP200 không chứng minh native đã nhận/giải mã JSON. last_image=null
+không ghi nhận relay PNG của MKC; chưa có bằng chứng để quy lỗi riêng cho renderer.
+Người dùng từng chụp thành công bằng mplocket trên cùng máy; chưa xác minh MP
+còn hoạt động với phiên bản app hiện tại. Người dùng xác nhận không còn bản ghi
+response của lần thành công; dữ liệu này hiện chưa có để đối chiếu.
+Không phát hành build28 thay schema tiếp khi chưa có dữ liệu mới.
+
+Công cụ đối chiếu offline (không gọi mạng, không đổi module):
+1. Nếu có body JSON của lần MP hiển thị ảnh thành công, lưu riêng tại
+   mikencoPTB/private/mp-success.json (thư mục đã gitignore). Không cần header,
+   request, ảnh gốc, token hoặc HAR toàn bộ phiên. Không tự gửi lại ảnh/tài khoản
+   đến server MP để tạo dữ liệu đối chứng; chỉ dùng bản ghi đã có quyền đọc.
+2. Chạy trong workspace:
+   node mikencoPTB/tools/inspect-native-response.cjs mikencoPTB/private/mp-success.json
+3. Chỉ chia sẻ output đã lược giá trị. Công cụ giữ tên field allowlist, kiểu,
+   HTTP status 100..599 và phân loại URL; che key lạ và không in giá trị tài khoản,
+   URL/token/ticket, tên file hoặc thông báo lỗi gốc. Không sửa file đầu vào.
+4. Cần xác nhận cùng lần đó Locket có hiển thị ảnh; schema đơn lẻ không đủ chứng minh.
+Thiếu body thành công thì điểm cần lấy tiếp là response native thực, không phải
+thêm log captured/result_ready hoặc thử đủ bốn ảnh nữa. Evidence:
+evidence/20261207-build27-native-failure.json.
+
 HƯỚNG DẪN HIỆN TẠI — UI26 / M2 build27 / backend23 — 07/12/2026 (UTC+7)
 
 ĐỐI CHIẾU PHẢN HỒI HTTP THẬT CỦA MP

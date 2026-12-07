@@ -9,3 +9,6 @@ docs/
 
 # Local build tools and dependencies
 /tools/
+
+# Private native response captures; never publish photos, URLs or credentials.
+/mikencoPTB/private/

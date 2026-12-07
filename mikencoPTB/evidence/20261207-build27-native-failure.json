@@ -1,0 +1,18 @@
+{
+  "source": "user-status-and-explicit-device-outcome",
+  "build": "20261207_m0_m1_27",
+  "capture_received": 4,
+  "capture_http_status": 200,
+  "result_state": "result_ready",
+  "result_http_status": 200,
+  "result_protocol": "json",
+  "native_accept_class": "any",
+  "last_image": null,
+  "device_outcome": "cannot_apply_filter",
+  "mp_previously_displayed_image_on_same_device_reported_by_user": true,
+  "mp_current_app_version_success_verified": false,
+  "successful_mp_response_body_available": false,
+  "user_confirmed_no_saved_successful_mp_response": true,
+  "root_cause_confirmed": false,
+  "runtime_changed": false
+}
