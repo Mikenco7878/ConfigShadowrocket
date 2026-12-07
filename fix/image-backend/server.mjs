@@ -8,6 +8,14 @@ import { createImageUrlLoader } from './image-url.mjs';
 const digest = value => createHash('sha256').update(value).digest();
 const TOKEN_PATTERN = /^[A-Za-z0-9_+/=-]{32,128}$/;
 
+function imageClientHint(userAgent) {
+  // A caller-controlled UA is only a hint, never proof of native app delivery.
+  if (typeof userAgent !== 'string' || !userAgent || userAgent.length > 1024) return 'unknown';
+  if (/(?:^|[\s(;])Locket(?:\/|[\s;)]|$)/i.test(userAgent)) return 'locket';
+  if (/\b(?:Safari|Chrome|CriOS|Firefox|FxiOS|Edg|EdgiOS|OPR|Opera)\//i.test(userAgent)) return 'browser';
+  return 'other';
+}
+
 function integer(value, fallback, min, max) {
   const result = value === undefined ? fallback : Number(value);
   if (!Number.isInteger(result) || result < min || result > max) throw new Error('Invalid image backend numeric configuration.');
@@ -49,7 +57,7 @@ export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sess
     response.once('close', () => { if (!response.writableFinished) abort.abort(new Error('Client disconnected.')); });
     try {
       if (request.method === 'GET' && request.url === '/healthz') {
-        send(200, { status: 'ok', active, build: '20261207_m0_m1_21', native_result: true });
+        send(200, { status: 'ok', active, build: '20261207_m0_m1_23', native_result: true, image_delivery: true });
         return;
       }
       const sessionRoute = /^\/v1\/photobooth\/sessions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/photos)?$/.exec(request.url || '');
@@ -69,8 +77,13 @@ export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sess
         if (!booth) throw new ImageError(503, 'SESSIONS_NOT_CONFIGURED', 'Set IMAGE_PUBLIC_ORIGIN to enable sessions.');
         // A random 256-bit ticket grants read access until the short session TTL.
         const image = booth.image(imageRoute[1]);
+        if (response.destroyed) return;
         response.setHeader('content-length', String(image.length));
-        send(200, image, 'image/png');
+        response.writeHead(200, { 'content-type': 'image/png' });
+        const completed = booth.beginImageDelivery(imageRoute[1], request.method, imageClientHint(request.headers['user-agent']));
+        // 'finish' means bytes were handed to the network, not displayed by iOS.
+        response.once('finish', completed);
+        response.end(request.method === 'HEAD' ? undefined : image);
         return;
       }
       const authorization = /^Bearer ([A-Za-z0-9_+/=-]{32,128})$/.exec(request.headers.authorization || '');

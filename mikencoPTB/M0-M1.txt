@@ -1,6 +1,28 @@
 Photobooth MKC — M0 + M1
 
-## Hướng dẫn hiện tại — backend21 và M2 build22 (07/12/2026, UTC+7)
+## Hướng dẫn hiện tại — backend23 và M2 build23 (07/12/2026, UTC+7)
+
+Build22 vẫn lỗi ACK và composite dù result_ready; profile minimal cũng lỗi,
+chỉ hai module MKC được bật. Không còn coi result_ready là bằng chứng app đã
+nhận/hiển thị ảnh. Renderer/PNG local hợp lệ; decoder native chưa kiểm chứng.
+Evidence: evidence/20261207-result-ready-no-native-image.json.
+
+Build23 sửa việc bỏ qua Accept: nếu ưu tiên text/event-stream thì trả đúng
+SSE data: {result:...} và kết thúc; JSON/wildcard giữ JSON. Có negativecontrol
+từ SDK Firebase chính thức chứng minh JSON200 vẫn bị stream parser từ chối.
+Chưa biết Locket thực tế có yêu cầu SSE. Không thêm message/progress giả.
+/status ghi native_accept/native_filter_type/response_protocol là enum.
+Backend23 đếm GET/HEAD ảnh theo ô, chỉ expose qua session GET đã auth và trang
+local /delivery. Đọc JSON không tính là tải ảnh; finish không chứng minh UI.
+
+Deploy Render mới để có image_delivery=true trong /healthz, rồi thay M2:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_23
+Giữ token/profile minimal, UI13 và MITM; M1 tắt. Chụp đúng một ảnh, đọc /status
+và /delivery trước khi mở /preview; gửi hai JSON cùng kết quả app.
+PASS115/115, cú pháp10/10; chưa test iPhone/Swift SDK. Xem BACKEND.txt cho
+nguồn sơ cấp, cách diễn giải và rollback. Các mục dưới là lịch sử.
+
+## Backend21 và M2 build22 (07/12/2026, UTC+7)
 
 Build21 capture200/received4 nhưng awaiting_native_response/observerfalse;
 người dùng xác nhận Locket vẫn lỗi. Backend21 đã Live; chỉ xác minh endpoint

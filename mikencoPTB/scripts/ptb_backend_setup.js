@@ -1,10 +1,10 @@
-// Local setup form. Only /preview makes an authenticated read to the owner's backend.
+// Local setup form. /preview and /delivery only read the owner's existing session.
 (function () {
   var ORIGIN = "http://mkc-ptb-setup.invalid";
   var BACKEND = "https://mkc-photobooth.onrender.com";
   var CONFIG_KEY = "MKC_PTB_BACKEND_CONFIG_V1";
   var NONCE_KEY = "MKC_PTB_SETUP_NONCE_V1";
-  var BUILD = "20261207_m0_m1_22";
+  var BUILD = "20261207_m0_m1_23";
   var setupOutcome = null;
   var ERRORS = {
     STORAGE_UNAVAILABLE: "Shadowrocket chưa cung cấp storage cho script.",
@@ -13,7 +13,7 @@
     NONCE_INVALID: "Phiên cấu hình đã hết hạn hoặc không khớp. Mở lại trang.",
     FORM_ORIGIN: "Nguồn gửi form không hợp lệ. Mở trang cấu hình trực tiếp trong Safari.",
     FORM_CONTENT_TYPE: "Form không đúng định dạng. Mở lại trang cấu hình.",
-    FORM_BODY_MISSING: "Script không nhận được nội dung form. Kiểm tra M2 Build 21 và tải lại script.",
+    FORM_BODY_MISSING: "Script không nhận được nội dung form. Kiểm tra M2 Build 23 và tải lại script.",
     FORM_BODY_UNSUPPORTED: "Kiểu nội dung form chưa được hỗ trợ.",
     FORM_TOO_LARGE: "Nội dung form vượt giới hạn.",
     FORM_INVALID: "Nội dung form không hợp lệ. Mở lại trang cấu hình.",
@@ -71,7 +71,7 @@
   function statusCode(code) {
     return code === "NONCE_INVALID" || code === "FORM_ORIGIN" ? 403 : /^(?:FORM_|TOKEN_)/.test(code) ? 400 : 500;
   }
-  function openPreview() {
+  function readCurrentSession(deliveryOnly) {
     if (safeStatus("").configuration !== "stored") stop("PREVIEW_NOT_READY");
     var config, session;
     try {
@@ -83,11 +83,14 @@
         !(Date.parse(session.expires_at) > Date.now())) stop("PREVIEW_NOT_READY");
     if (typeof $httpClient === "undefined" || typeof $httpClient.get !== "function") stop("PREVIEW_CLIENT_UNAVAILABLE");
     var settled = false, timer;
-    function complete(code, imageUrl) {
+    function complete(code, imageUrl, delivery) {
       if (settled) return;
       settled = true;
       if (timer !== undefined && typeof clearTimeout === "function") clearTimeout(timer);
-      if (imageUrl) {
+      if (deliveryOnly) {
+        reply(code ? 503 : 200, JSON.stringify(delivery || { setup_build: BUILD, state: code }), false);
+        response.headers["Content-Type"] = "application/json; charset=utf-8";
+      } else if (imageUrl) {
         reply(302, "", false);
         response.headers.Location = imageUrl;
       } else reply(503, "Không mở được ảnh backend. Mã lỗi: " + code + ". Chỉ gửi mã lỗi; không gửi URL ảnh hoặc token.", false);
@@ -111,6 +114,24 @@
               !Number.isInteger(receipt.received) || receipt.received < 1 || receipt.received > 4 ||
               typeof receipt.preview_url !== "string" || receipt.preview_url.indexOf(prefix) !== 0 ||
               !/^[A-Za-z0-9_-]{43}\.png$/.test(receipt.preview_url.slice(prefix.length))) return complete("PREVIEW_RESPONSE_INVALID");
+          if (deliveryOnly) {
+            if (!Array.isArray(receipt.image_delivery)) return complete("BACKEND_UPDATE_REQUIRED");
+            if (receipt.image_delivery.length !== receipt.received) return complete("DELIVERY_RESPONSE_INVALID");
+            var delivery = receipt.image_delivery.map(function (row, index) {
+              if (!row || row.received !== index + 1) throw new Error("Invalid delivery slot");
+              var item = { received: row.received };
+              ["get_started", "get_completed", "head_started", "head_completed"].forEach(function (key) {
+                if (!Number.isInteger(row[key]) || row[key] < 0 || row[key] > 999) throw new Error("Invalid delivery count");
+                item[key] = row[key];
+              });
+              if (item.get_completed > item.get_started || item.head_completed > item.head_started) throw new Error("Invalid delivery completion");
+              item.last_client = ["locket", "browser", "other", "unknown"].indexOf(row.last_client) !== -1 ? row.last_client : "unknown";
+              item.last_requested_at = typeof row.last_requested_at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(row.last_requested_at) && isFinite(Date.parse(row.last_requested_at)) ? row.last_requested_at : null;
+              return item;
+            });
+            return complete(null, null, { setup_build: BUILD, state: "delivery_checked", received: receipt.received,
+              client_is_hint_only: true, image_delivery: delivery });
+          }
           complete(null, receipt.preview_url);
         } catch (ignored) { complete("PREVIEW_RESPONSE_INVALID"); }
       });
@@ -138,8 +159,10 @@
       var states = ["backend_request", "captured", "backend_error", "backend_timeout", "backend_transport_error", "backend_response_missing", "backend_body_unsupported", "backend_invalid_json", "configuration_missing", "configuration_or_input_error", "profile_filter_path_mismatch", "unsupported_image_transport", "unsupported_capture_id", "native_return_invalid", "native_return_storage_failed"];
       var codes = ["UNAUTHORIZED", "SESSIONS_NOT_CONFIGURED", "SESSION_NOT_FOUND", "SESSION_COMPLETE", "SESSION_BUSY", "SERVER_BUSY", "SESSION_MEMORY_LIMIT", "IMAGE_URL_NOT_ALLOWED", "IMAGE_DOWNLOAD_FAILED", "IMAGE_DOWNLOAD_TIMEOUT", "UNSUPPORTED_IMAGE_SOURCE", "IMAGE_TOO_LARGE", "INVALID_INPUT", "INTERNAL_ERROR"];
       if (value && states.indexOf(value.state) !== -1) last = {
-        build: ["20261206_m0_m1_15", "20261206_m0_m1_17", "20261206_m0_m1_19", "20261207_m0_m1_20", "20261207_m0_m1_21", "20261207_m0_m1_22"].indexOf(value.build) !== -1 ? value.build : "unknown",
+        build: ["20261206_m0_m1_15", "20261206_m0_m1_17", "20261206_m0_m1_19", "20261207_m0_m1_20", "20261207_m0_m1_21", "20261207_m0_m1_22", "20261207_m0_m1_23"].indexOf(value.build) !== -1 ? value.build : "unknown",
         state: value.state,
+        native_accept: ["event_stream", "json", "any", "missing", "other"].indexOf(value.native_accept) !== -1 ? value.native_accept : "unknown",
+        native_filter_type: ["normal", "cutout", "missing", "other"].indexOf(value.native_filter_type) !== -1 ? value.native_filter_type : "unknown",
         recorded_at: typeof value.recorded_at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.recorded_at) && isFinite(Date.parse(value.recorded_at)) ? value.recorded_at : null,
         phase: ["none", "create_session", "capture"].indexOf(value.phase) !== -1 ? value.phase : "unknown",
         backend_http_status: Number.isInteger(value.backend_http_status) && value.backend_http_status >= 100 && value.backend_http_status <= 599 ? value.backend_http_status : null,
@@ -159,6 +182,7 @@
         backend_marker: returned.backend_marker === true,
         observer_seen: returned.observer_seen === true,
         transport: returned.transport === "http_client" ? "http_client" : null,
+        response_protocol: ["json", "sse"].indexOf(returned.response_protocol) !== -1 ? returned.response_protocol : null,
         transport_error: ["timeout", "dns", "tls", "offline", "network_error"].indexOf(returned.transport_error) !== -1 ? returned.transport_error : null,
         response_body_kind: ["string", "arraybuffer", "typed_array", "missing", "object", "other"].indexOf(returned.response_body_kind) !== -1 ? returned.response_body_kind : null,
         elapsed_ms: Number.isInteger(returned.elapsed_ms) && returned.elapsed_ms >= 0 && returned.elapsed_ms <= 60000 ? returned.elapsed_ms : null,
@@ -173,14 +197,14 @@
   }
   try {
     var request = typeof $request === "object" && $request ? $request : {};
-    if (!/^http:\/\/mkc-ptb-setup\.invalid(?:\/(?:save|preview|favicon\.ico|status(?:\?code=[A-Z_]{1,40})?)?)?$/.test(request.url || "")) {
+    if (!/^http:\/\/mkc-ptb-setup\.invalid(?:\/(?:save|preview|delivery|favicon\.ico|status(?:\?code=[A-Z_]{1,40})?)?)?$/.test(request.url || "")) {
       $done({}); return;
     }
     if (typeof $persistentStore === "undefined" || !$persistentStore ||
         typeof $persistentStore.read !== "function" || typeof $persistentStore.write !== "function") stop("STORAGE_UNAVAILABLE");
     var route = request.url.slice(ORIGIN.length) || "/";
     if (request.method === "GET" && route === "/favicon.ico") reply(204, "", false);
-    else if (request.method === "GET" && route === "/preview") return openPreview();
+    else if (request.method === "GET" && (route === "/preview" || route === "/delivery")) return readCurrentSession(route === "/delivery");
     else if (request.method === "GET" && /^\/status(?:\?code=[A-Z_]{1,40})?$/.test(route)) {
       var code = route.indexOf("?code=") === -1 ? "" : route.split("?code=")[1];
       if (code && code !== "SAVED" && !Object.prototype.hasOwnProperty.call(ERRORS, code)) stop("FORM_INVALID");
@@ -195,8 +219,9 @@
       var hasConfig = savedStatus.configuration === "stored";
       reply(200, '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
         '<title>MKC Photobooth</title><style>body{font:17px system-ui;max-width:560px;margin:36px auto;padding:20px;line-height:1.5}input,select,button{box-sizing:border-box;width:100%;padding:14px;font:inherit;margin:10px 0}button{background:#1456a0;color:white;border:0;border-radius:8px}</style>' +
-        '<h1>Noel 4 ảnh</h1><p>Setup Build 22</p><p>Backend: ' + BACKEND + '</p>' +
+        '<h1>Noel 4 ảnh</h1><p>Setup Build 23</p><p>Backend: ' + BACKEND + '</p>' +
         '<p><a href="/status">Xem trạng thái cấu hình và lần chụp gần nhất</a></p>' +
+        '<p><a href="/delivery">Kiểm tra lượt tải ảnh từ backend</a></p>' +
         '<p><a href="/preview">Mở ảnh backend gần nhất</a></p>' +
         '<p>Nhập IMAGE_API_TOKEN lấy từ Environment của service Render. Token chỉ được lưu trên thiết bị này.</p>' +
         '<p>Profile trả ảnh đang thử nghiệm trên Locket. Sau khi lưu, chụp một ảnh để kiểm tra thông báo 1/4.</p>' +
@@ -268,7 +293,7 @@
     var status = statusCode(code);
     // Never serialize the submitted value, storage content or original exception.
     setupOutcome = code;
-    reply(status, ERRORS[code] + "\nMã lỗi: " + code + "\nSetup Build 22. Không gửi token; chỉ gửi mã lỗi hoặc dòng [MKC-PTB-SETUP].", false);
+    reply(status, ERRORS[code] + "\nMã lỗi: " + code + "\nSetup Build 23. Không gửi token; chỉ gửi mã lỗi hoặc dòng [MKC-PTB-SETUP].", false);
     label(code);
   }
   // Read the result through a separate GET instead of rendering a POST response.

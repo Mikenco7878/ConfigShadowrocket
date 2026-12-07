@@ -1,0 +1,64 @@
+{
+  "source": "user-supplied-status-and-device-test-results",
+  "date": "2026-12-07",
+  "timezone": "Asia/Bangkok",
+  "status_report": {
+    "setup_build": "20261207_m0_m1_22",
+    "configuration": "stored",
+    "setup_result": "SAVED",
+    "response_profile": "legacy",
+    "last_capture": {
+      "build": "20261207_m0_m1_22",
+      "state": "captured",
+      "recorded_at": "2026-12-06T23:04:27.472Z",
+      "phase": "capture",
+      "backend_http_status": 200,
+      "backend_error_code": null,
+      "transport_error": null,
+      "response_body_kind": "string",
+      "received": 4,
+      "elapsed_ms": 5510
+    },
+    "last_return": {
+      "state": "result_ready",
+      "profile": "legacy",
+      "backend_marker": true,
+      "observer_seen": false,
+      "transport": "http_client",
+      "transport_error": null,
+      "response_body_kind": "string",
+      "elapsed_ms": 219,
+      "error_code": null,
+      "recorded_at": "2026-12-06T23:04:27.694Z",
+      "http_status": 200,
+      "received": 4
+    }
+  },
+  "device_observation": {
+    "native_acknowledgement_visible": false,
+    "native_composite_visible": false,
+    "native_retry_error_after_first_and_fourth_capture": true,
+    "minimal_profile_also_failed": true,
+    "only_two_mkc_modules_enabled": true,
+    "apps_reported_latest_from_app_store": true,
+    "exact_locket_version": null,
+    "exact_shadowrocket_version": null,
+    "original_accept_header_verified": false,
+    "native_image_download_verified": false
+  },
+  "candidate_build": "20261207_m0_m1_23",
+  "candidate_device_verified": false,
+  "sse_as_device_root_cause_verified": false,
+  "official_sdk_stream_contract": {
+    "ios_commit": "636bdac1e8eca79c64e91fbef94f35bb38e85521",
+    "server_commit": "882c491f5b566eb322f835416ba2947cfdf0f955",
+    "ordinary_json_rejected_by_stream_parser": true,
+    "response_only_stream_can_ignore_final_result": true,
+    "ios_sdk_executed_locally": false
+  },
+  "backend_runtime_changed": true,
+  "manual_render_deployment_required_for_delivery_counters": true,
+  "local_tests_passed": 115,
+  "changed_syntax_files_passed": 10,
+  "real_photo_or_production_credential_used_by_agent": false
+}

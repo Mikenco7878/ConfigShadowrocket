@@ -7,6 +7,7 @@
   var TEMPLATE_ID = "mkc_ptb_noel_4";
   var finished = false, config, request, selected = false, watchdog, returnWatchdog, returnReject, backendStatus = null, backendCode = null;
   var backendPhase = "none", transportError = null, bodyKind = null, started = Date.now();
+  var nativeAccept = "missing", nativeFilterType = "missing";
 
   function finish(value) {
     if (finished) return;
@@ -16,7 +17,8 @@
     $done(value);
   }
   function record(state, received) {
-    var value = { build: "20261207_m0_m1_22", state: state, recorded_at: new Date().toISOString(),
+    var value = { build: "20261207_m0_m1_23", state: state, recorded_at: new Date().toISOString(),
+      native_accept: nativeAccept, native_filter_type: nativeFilterType,
       received: typeof received === "number" ? received : null,
       backend_http_status: backendStatus, backend_error_code: backendCode,
       phase: backendPhase, transport_error: transportError, response_body_kind: bodyKind,
@@ -71,6 +73,39 @@
         ["__proto__", "prototype", "constructor"].indexOf(key) === -1;
     });
   }
+  function acceptClass(headers) {
+    var names = Object.keys(headers), value;
+    for (var i = 0; i < names.length; i++) if (names[i].toLowerCase() === "accept") value = headers[names[i]];
+    if (value === undefined || value === "") return "missing";
+    if (typeof value !== "string" || value.length > 1024) return "other";
+    var quality = { event_stream: 0, json: 0, any: 0, other: 0 };
+    value.toLowerCase().split(",").forEach(function (part) {
+      var pieces = part.split(";"), media = pieces.shift().trim(), weight = 1, qualitySeen = false;
+      pieces.forEach(function (parameter) {
+        var parameterMatch = /^\s*q\s*=\s*(.*?)\s*$/.exec(parameter);
+        if (!parameterMatch) return;
+        if (qualitySeen || !/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(parameterMatch[1])) weight = 0;
+        else weight = Number(parameterMatch[1]);
+        qualitySeen = true;
+      });
+      var type = media === "text/event-stream" ? "event_stream" : media === "application/json" ? "json" : media === "*/*" ? "any" : "other";
+      quality[type] = Math.max(quality[type], weight);
+    });
+    // Only an explicitly preferred stream changes framing. Ties/mixed wildcard
+    // preferences retain JSON; the Firebase SDK itself sends text/event-stream.
+    if (quality.event_stream > Math.max(quality.json, quality.any, quality.other)) return "event_stream";
+    if (quality.json > 0) return "json";
+    return quality.any > 0 ? "any" : "other";
+  }
+  function nativeResponse(text, envelope) {
+    // Firebase iOS .stream() requires data: SSE framing, even for one final result.
+    // Source: firebase-ios-sdk/FunctionsStreamTests.swift testStream_nonSSEBody_throwsDataLoss.
+    var streaming = nativeAccept === "event_stream";
+    return { response: { status: 200, headers: {
+      "Content-Type": streaming ? "text/event-stream; charset=utf-8" : "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    }, body: streaming ? "data: " + JSON.stringify(envelope || JSON.parse(text)) + "\n\n" : text } };
+  }
   function at(object, path) {
     for (var i = 0; i < path.length; i++) {
       if (!object || typeof object !== "object" || !Object.prototype.hasOwnProperty.call(object, path[i])) return undefined;
@@ -115,7 +150,8 @@
     var profile = config.response_profile === "minimal" ? "minimal" : "legacy";
     var began = Date.now(), status = null, marker = false, code = null, kind = null, transport = null;
     function saveReturn(state) {
-      var value = { build: "20261207_m0_m1_22", state: state, recorded_at: new Date().toISOString(),
+      var value = { build: "20261207_m0_m1_23", state: state, recorded_at: new Date().toISOString(),
+        response_protocol: nativeAccept === "event_stream" ? "sse" : "json",
         transport: "http_client", profile: profile, received: receipt.received, http_status: status,
         backend_marker: marker, observer_seen: false, error_code: code,
         transport_error: transport, response_body_kind: kind,
@@ -179,7 +215,7 @@
           saveReturn("result_ready");
           // Return the actual backend JSON, with only locally constructed HTTP
           // headers. No cross-host request rewrite or response hook is required.
-          finish({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: text } });
+          finish(nativeResponse(text, envelope));
         } catch (ignored) { reject("result_invalid"); }
       });
     } catch (error) { transport = errorClass(error); reject("result_transport_error"); }
@@ -198,6 +234,10 @@
     });
     if (!isLocket || !isJson || typeof request.body !== "string" || request.body.length > 8 * 1024 * 1024) return finish({});
     var nativeBody = JSON.parse(request.body);
+    nativeAccept = acceptClass(headers);
+    if (nativeBody && nativeBody.data && Object.prototype.hasOwnProperty.call(nativeBody.data, "filter_type")) {
+      nativeFilterType = ["normal", "cutout"].indexOf(nativeBody.data.filter_type) !== -1 ? nativeBody.data.filter_type : "other";
+    }
     // Field name is observed in the user's request. An unconfigured MKC shot
     // should report setup failure instead of falling through to native generation.
     selected = !!(nativeBody && nativeBody.data && nativeBody.data.filter_id === TEMPLATE_ID);
@@ -269,13 +309,13 @@
         if (config.backend_origin === "https://mkc-photobooth.onrender.com" && config.response_transport !== "synthetic") {
           return relayResult(state, body);
         }
-        var nativeResponse = JSON.stringify(config.response_template, function (key, value) {
+        var nativeText = JSON.stringify(config.response_template, function (key, value) {
           if (value === "$MKC_PREVIEW_URL") return body.preview_url;
           if (value === "$MKC_RECEIVED") return body.received;
           if (value === "$MKC_TOTAL") return body.total;
           return value;
         });
-        finish({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: nativeResponse } });
+        finish(nativeResponse(nativeText));
       });
     }
     if (!state || state.origin !== config.backend_origin || state.template_id !== TEMPLATE_ID ||

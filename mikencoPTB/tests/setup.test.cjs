@@ -27,7 +27,7 @@ function run(request, values = new Map(), storage = true, options = {}) {
     assert(log.startsWith('[MKC-PTB-SETUP] '));
     const label = JSON.parse(log.slice('[MKC-PTB-SETUP] '.length));
     assert.deepEqual(Object.keys(label).sort(), ['build', 'state']);
-    assert.equal(label.build, '20261207_m0_m1_22');
+    assert.equal(label.build, '20261207_m0_m1_23');
     assert(/^[A-Z_]+$|^(?:page_ready|saved)$/.test(label.state));
     assert(!log.includes(secret));
     assert(!log.includes('PRIVATE_EXCEPTION'));
@@ -96,7 +96,7 @@ test('status is read-only and exposes only allowlisted metadata from private sto
   const before = [...values];
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
   const status = JSON.parse(response.body);
-  assert.equal(status.setup_build, '20261207_m0_m1_22');
+  assert.equal(status.setup_build, '20261207_m0_m1_23');
   assert.equal(status.configuration, 'stored');
   assert.equal(status.last_capture.state, 'backend_transport_error');
   assert.equal(status.last_capture.build, 'unknown');
@@ -368,7 +368,7 @@ test('status exposes only fixed return metadata and never the private pending re
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
   assert.deepEqual(JSON.parse(response.body).last_return, { state: 'backend_response', recorded_at: null, http_status: 200, received: 4,
     profile: 'minimal', backend_marker: true, observer_seen: true, error_code: null,
-    transport: null, transport_error: null, response_body_kind: null, elapsed_ms: null });
+    transport: null, transport_error: null, response_body_kind: null, elapsed_ms: null, response_protocol: null });
   assert(!response.body.includes(secret));
   assert(!response.body.includes('private.invalid'));
 });
@@ -433,6 +433,73 @@ test('status distinguishes a fetched result from an observed native response and
     assert.equal(last.transport_error, unsafe ? null : 'tls');
     assert.equal(last.response_body_kind, unsafe ? null : 'typed_array');
     assert.equal(last.elapsed_ms, unsafe ? null : 83);
+    assert(!response.body.includes(secret));
+  }
+});
+
+test('delivery reads existing session counters without fetching images or exposing private backend fields', () => {
+  const values = new Map(); open(values); save(values);
+  const session = previewSession(values), receipt = previewReceipt(session);
+  receipt.image_delivery = [{ received: 1, get_started: 1, get_completed: 1, head_started: 0, head_completed: 0,
+    last_client: 'locket', last_requested_at: '2026-12-06T23:04:27.694Z', token: secret, url: receipt.preview_url }];
+  const before = [...values];
+  const response = run({ url: origin + '/delivery', method: 'GET', headers: { Authorization: 'PRIVATE_NATIVE', Cookie: 'PRIVATE_COOKIE' } }, values, true, {
+    networkCalls: 1, get(options, callback) {
+      assert.equal(options.url, session.origin + '/v1/photobooth/sessions/' + session.session_id);
+      assert.equal(options.headers.Authorization, 'Bearer ' + secret);
+      assert.deepEqual(Object.keys(options.headers).sort(), ['Accept', 'Authorization']);
+      assert(!JSON.stringify(options).includes('PRIVATE'));
+      callback(null, { status: 200 }, JSON.stringify(receipt));
+    }
+  }).response;
+  assert.equal(response.status, 200);
+  const report = JSON.parse(response.body);
+  assert.equal(report.state, 'delivery_checked');
+  assert.equal(report.client_is_hint_only, true);
+  assert.equal(report.received, 1);
+  assert.equal(report.image_delivery[0].get_completed, 1);
+  assert.deepEqual(Object.keys(report.image_delivery[0]).sort(), ['get_completed', 'get_started', 'head_completed', 'head_started', 'last_client', 'last_requested_at', 'received']);
+  for (const privateValue of [secret, session.session_id, receipt.preview_url, 'PRIVATE']) assert(!response.body.includes(privateValue));
+  assert.deepEqual([...values], before);
+});
+
+test('delivery rejects old servers, malformed counts and expired receipts instead of claiming an image download', () => {
+  for (const variant of ['old', 'slot', 'count', 'completed', 'expired', 'network', 'json']) {
+    const values = new Map(); open(values); save(values);
+    const session = previewSession(values), receipt = previewReceipt(session);
+    receipt.image_delivery = [{ received: 1, get_started: 0, get_completed: 0, head_started: 0, head_completed: 0,
+      last_client: 'PRIVATE_UA', last_requested_at: secret }];
+    if (variant === 'old') delete receipt.image_delivery;
+    if (variant === 'slot') receipt.image_delivery[0].received = 2;
+    if (variant === 'count') receipt.image_delivery[0].get_started = 1000;
+    if (variant === 'completed') receipt.image_delivery[0].get_completed = 1;
+    const response = run({ url: origin + '/delivery', method: 'GET' }, values, true, {
+      networkCalls: 1, get(options, callback) {
+        callback(variant === 'network' ? new Error('PRIVATE_NETWORK') : null,
+          { status: variant === 'expired' ? 404 : 200 }, variant === 'json' ? '{PRIVATE_JSON' : JSON.stringify(receipt));
+      }
+    }).response;
+    assert.equal(response.status, 503, variant);
+    assert.equal(JSON.parse(response.body).state, variant === 'old' ? 'BACKEND_UPDATE_REQUIRED' : variant === 'expired' ? 'PREVIEW_EXPIRED' : variant === 'network' ? 'PREVIEW_NETWORK' : 'PREVIEW_RESPONSE_INVALID');
+    assert(!response.body.includes(secret));
+    assert(!response.body.includes('PRIVATE'));
+  }
+  const values = new Map(); open(values); save(values);
+  assert.equal(run({ url: origin + '/delivery', method: 'POST' }, values).response.status, 405);
+  assert.deepEqual(run({ url: origin + '/delivery?url=PRIVATE', method: 'GET' }, values), {});
+});
+
+test('status only exposes fixed request negotiation enums and response protocol labels', () => {
+  const values = new Map(); open(values); save(values);
+  for (const unsafe of [false, true]) {
+    values.set('MKC_PTB_LAST_BRIDGE_V1', JSON.stringify({ build: '20261207_m0_m1_23', state: 'captured',
+      native_accept: unsafe ? secret : 'event_stream', native_filter_type: unsafe ? secret : 'cutout' }));
+    values.set('MKC_PTB_LAST_RETURN_V1', JSON.stringify({ state: 'result_ready', response_protocol: unsafe ? secret : 'sse' }));
+    const response = run({ url: origin + '/status', method: 'GET' }, values).response;
+    const report = JSON.parse(response.body);
+    assert.equal(report.last_capture.native_accept, unsafe ? 'unknown' : 'event_stream');
+    assert.equal(report.last_capture.native_filter_type, unsafe ? 'unknown' : 'cutout');
+    assert.equal(report.last_return.response_protocol, unsafe ? null : 'sse');
     assert(!response.body.includes(secret));
   }
 });

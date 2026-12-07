@@ -1,6 +1,81 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-HƯỚNG DẪN HIỆN TẠI — backend21 / M2 build22 — 07/12/2026 (UTC+7)
+HƯỚNG DẪN HIỆN TẠI — backend23 / M2 build23 — 07/12/2026 (UTC+7)
+
+KẾT QUẢ RÀ SOÁT BUILD22
+Người dùng vẫn không thấy ACK hoặc ảnh ghép trong Locket dù capture4/HTTP200
+và result_ready/HTTP200. Đã thử thêm profile minimal, vẫn lỗi. Người dùng xác
+nhận chỉ bật hai module MKC, hai ứng dụng là bản mới nhất từ App Store;
+chưa có số phiên bản cụ thể. Evidence: evidence/20261207-result-ready-no-native-image.json.
+
+result_ready được ghi trước $done; nó chỉ chứng minh script đọc được JSON của
+backend và xác minh URL. Các test Node cũ chỉ mô phỏng $done, tự tải PNG bằng
+Node, không chạy bộ giải mã hoặc bộ tải ảnh của Locket. Không được coi đó là
+bằng chứng Locket đã nhận/hiển thị ảnh. Audit bổ sung xác minh ACK và composite
+đều decode PNG sRGB1254x1254 bình thường; ACK khoảng72KiB, composite khoảng1.9MiB.
+Chưa thấy lỗi renderer giải thích được việc cả ACK đầu tiên bị từ chối.
+
+SỬA THIẾU HỖ TRỢ GIAO THỨC
+Build22 luôn trả application/json. Firebase iOS .stream() đặt Accept:
+text/event-stream; parser từ chối JSON thường dù HTTP200. Kiểm thử chính thức
+có đúng negative control này. Build23 đọc Accept theo enum, chỉ chọn SSE khi
+request ưu tiên rõ SSE; q=0, JSON hoặc wildcard được ưu tiên giữ JSON.
+SSE cuối là "data: " + JSON.stringify(envelope) + "\n\n", rồi kết thúc HTTP.
+Không thêm event:, [DONE], lớp result thứ hai, message hoặc tiến độ giả.
+Giữ nguyên schema/profile, URL PNG, render và cách trả $done đã hoạt động ở setup.
+last_capture thêm native_accept và native_filter_type; last_return thêm
+response_protocol=json|sse. Chỉ lưu enum, không log raw header/body hay token.
+
+Đây là lỗi thiếu nhánh giao thức có thể tái hiện với contract SDK, CHƯA chứng
+minh Locket trên máy người dùng yêu cầu SSE. Overload Firebase chỉ nhận Message
+có thể bỏ qua final Result; chưa có DTO/response thành công của Locket để tạo
+message tương ứng. Không bịa message để ép app chấp nhận.
+
+Nguồn sơ cấp cố định, không dựa vào lời khẳng định của module bên ngoài:
+https://github.com/firebase/firebase-ios-sdk/blob/636bdac1e8eca79c64e91fbef94f35bb38e85521/FirebaseFunctions/Sources/Functions.swift#L481
+https://github.com/firebase/firebase-ios-sdk/blob/636bdac1e8eca79c64e91fbef94f35bb38e85521/FirebaseFunctions/Tests/Unit/FunctionsStreamTests.swift#L214
+https://github.com/firebase/firebase-functions/blob/882c491f5b566eb322f835416ba2947cfdf0f955/src/common/providers/https.ts#L807
+https://github.com/firebase/firebase-ios-sdk/blob/636bdac1e8eca79c64e91fbef94f35bb38e85521/FirebaseFunctions/Sources/Callable%2BCodable.swift#L303
+
+KIỂM CHỨNG TẢI ẢNH TÁCH BIỆT
+Backend23 thêm image_delivery vào GET session đã auth: tối đa4 ô, counter
+GET/HEAD bắt đầu và hoàn tất riêng, cap999, thời điểm và client hint enum.
+Không xuất URL/ticket/IP/UA/token trong telemetry; API session cũ vẫn giữ URL
+preview như trước. Chỉ HTTP200 ảnh được đếm, không đếm đọc JSON, buffer local
+hoặc đọc tiến độ. response.finish chỉ chứng minh bytes xuống tầng mạng;
+UA hint không xác thực danh tính và không chứng minh app đã decode/hiển thị.
+Cache-Control:no-store giữ nguyên; TTL/deletion xóa cả ảnh và metadata.
+
+http://mkc-ptb-setup.invalid/delivery chỉ GET đúng session hiện có bằng token
+MKC, hiển thị metadata đã lọc. Không tải ảnh, tăng ô, tạo/xóa phiên hay gửi auth
+Locket. Nếu backend cũ không có counter thì trả BACKEND_UPDATE_REQUIRED.
+
+CÀI VÀ THỬ ĐÚNG MỘT ẢNH
+1. Render > service mkc-photobooth > Manual Deploy > Deploy latest commit của
+   feat/mikenco-ptb-mvp. Deploy này bổ sung bộ đếm, không thay renderer/schema.
+   /healthz phải có build=20261207_m0_m1_23, native_result=true, image_delivery=true.
+   Không đổi token. Phiên RAM cũ mất khi deploy; bridge tự tạo lại khi404.
+2. Thay M2 bằng link, tải lại đủ3script, tắt/bật Shadowrocket:
+   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_23
+   Giữ UI13, chỉ hai module MKC, M1 tắt, HTTPS Decryption/MITM đúng module.
+   Giữ token/profile minimal đã lưu; không bấm Lưu lại chỉ để cập nhật build.
+3. Chụp một ảnh Noel. Đọc /status rồi /delivery, gửi hai JSON và kết quả app.
+   Đọc delivery TRƯỚC khi mở /preview để lần tải Safari không làm nhiễu counter.
+   get_started=0 nghĩa backend chưa thấy GET ảnh ở phiên/ô đó; nếu getter đã
+   có lượt thì kết hợp hint/thời gian, không kết luận ngay app đã hiện ảnh.
+4. Sau khi đã lấy hai JSON, mở /preview để kiểm tra PNG trong Safari nếu muốn.
+   Chỉ báo có hiện ảnh hay mã lỗi, không gửi URL chứa ticket.
+
+Kiểm thử local PASS115/115, cú pháp PASS10/10. Có regression framing theo SDK,
+HTTP loopback thật bốn capture → JSON/SSE → downloader mô phỏng → PNG decode,
+counter độc lập/replay/TTL/auth và metadata lọc. Không chạy Swift SDK hoặc
+iPhone trong test. Chưa xác nhận Build23 giải quyết lỗi trên Locket.
+Rollback: tắt M2. Backend23 giữ API/PNG cũ; UI13 không cần thay. SSE sửa ở
+module vẫn tương thích backend21, riêng /delivery cần backend23.
+
+LỊCH SỬ — hướng dẫn bên dưới không áp dụng cho Build23
+
+Backend21 / M2 build22 — 07/12/2026 (UTC+7)
 
 Build21 trên máy người dùng: capture200/received4/5919ms, last_return vẫn
 awaiting_native_response và observer_seen=false; Locket vẫn báo không thể

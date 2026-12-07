@@ -423,7 +423,7 @@ test('a synchronous relay exception and failed diagnostic storage never leak or 
   }
 });
 
-test('real backend relays four accepted photos for both profiles without a URL rewrite or response hook', async t => {
+test('real backend relays JSON/SSE and records simulated image delivery independently from capture/result reads', async t => {
   const { createImageServer } = await import('../../fix/image-backend/server.mjs');
   const sharp = require('../../fix/image-backend/node_modules/sharp');
   for (const selected of ['legacy', 'minimal']) {
@@ -438,16 +438,34 @@ test('real backend relays four accepted photos for both profiles without a URL r
       fetch(local + new URL(options.url).pathname, { method: 'POST', headers: options.headers, body: options.body })
         .then(async r => callback(null, { status: r.status, headers: Object.fromEntries(r.headers) }, await r.text())).catch(error => callback(error));
     };
-    let last;
+    let last, lastImage;
     for (const [index, background] of ['red','green','blue','yellow'].entries()) {
       const png = await sharp({ create: { width: 24, height: 24, channels: 3, background } }).png().toBuffer();
-      const result = execute({ values, config, input: request(png.toString('base64')), post });
+      const input = request(png.toString('base64'));
+      input.headers.Accept = selected === 'minimal' ? 'text/event-stream' : 'application/json';
+      const result = execute({ values, config, input, post });
       await result.done;
       assert.equal(result.results[0].url, undefined);
       assert.equal(result.results[0].response.status, 200);
-      last = JSON.parse(result.results[0].response.body);
+      const response = result.results[0].response;
+      assert.equal(response.headers['Content-Type'], selected === 'minimal' ? 'text/event-stream; charset=utf-8' : 'application/json; charset=utf-8');
+      last = JSON.parse(selected === 'minimal' ? response.body.slice('data: '.length).trim() : response.body);
       const returned = JSON.parse(values.get(returnKey));
       assert.equal(returned.state, 'result_ready'); assert.equal(returned.received, index + 1);
+      assert.equal(returned.response_protocol, selected === 'minimal' ? 'sse' : 'json');
+      const session = JSON.parse(values.get(sessionKey));
+      const readProgress = async () => (await fetch(local + '/v1/photobooth/sessions/' + session.session_id, {
+        headers: { Authorization: 'Bearer ' + config.backend_token } })).json();
+      const beforeDownload = await readProgress();
+      assert.equal(beforeDownload.image_delivery[index].get_started, 0);
+      // This is an independent simulated downloader, not an actual Locket device.
+      const download = await fetch(local + new URL(last.result.data.output_url).pathname, { headers: { 'User-Agent': 'Locket/SYNTHETIC_TEST' } });
+      assert.equal(download.status, 200); assert.equal(download.headers.get('content-type'), 'image/png');
+      lastImage = Buffer.from(await download.arrayBuffer());
+      assert.equal((await sharp(lastImage).metadata()).width, 1254);
+      const afterDownload = await readProgress();
+      assert.equal(afterDownload.image_delivery[index].get_completed, 1);
+      assert.equal(afterDownload.image_delivery[index].last_client, 'locket');
     }
     assert.equal(posts.filter(call => call.url.endsWith('/photos')).length, 4);
     assert.equal(posts.filter(call => call.url.endsWith('/sessions')).length, 1);
@@ -459,7 +477,7 @@ test('real backend relays four accepted photos for both profiles without a URL r
     const progress = await (await fetch(local + '/v1/photobooth/sessions/' + session.session_id, {
       headers: { Authorization: 'Bearer ' + config.backend_token } })).json();
     assert.equal(progress.received, 4);
-    const final = await fetch(local + new URL(last.result.data.output_url).pathname);
-    assert.equal((await sharp(Buffer.from(await final.arrayBuffer())).metadata()).width, 1254);
+    assert(progress.image_delivery.every(row => row.get_started === 1 && row.get_completed === 1));
+    assert.equal((await sharp(lastImage).metadata()).width, 1254);
   }
 });

@@ -187,8 +187,9 @@ test('HTTP session API requires auth, returns PNG previews and keeps the legacy 
   const health = await request('/healthz');
   assert.equal(health.status, 200);
   const healthBody = await health.json();
-  assert.equal(healthBody.build, '20261207_m0_m1_21');
+  assert.equal(healthBody.build, '20261207_m0_m1_23');
   assert.equal(healthBody.native_result, true);
+  assert.equal(healthBody.image_delivery, true);
   const unauthorized = await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID }, 'POST', false);
   assert.equal(unauthorized.status, 401);
   const response = await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID });
@@ -389,4 +390,117 @@ test('native POST rejects malformed locators and unsupported deployments without
   const response = await disabled('/applyFilter', input);
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error.code, 'SESSIONS_NOT_CONFIGURED');
+});
+
+test('image delivery is per-slot, copied in snapshots and independent of buffer or result reads', async t => {
+  const sessions = store(t, { renderAcknowledgement: async () => photos[0] });
+  const initial = create(sessions);
+  assert.deepEqual(initial.image_delivery, []);
+  const first = await sessions.capture(initial.session_id, { image: encoded[0] });
+  const second = await sessions.capture(initial.session_id, { image: encoded[1] });
+  const firstTicket = ticket(first.preview_url), secondTicket = ticket(second.preview_url);
+  const before = sessions.stats();
+  sessions.image(firstTicket);
+  sessions.nativeResult({ session_id: initial.session_id, received: 1, ticket: firstTicket });
+  assert.deepEqual(sessions.get(initial.session_id).image_delivery.map(value => value.get_started), [0, 0]);
+  const completed = sessions.beginImageDelivery(firstTicket, 'GET', 'locket');
+  let observed = sessions.get(initial.session_id).image_delivery;
+  assert.equal(observed[0].get_started, 1); assert.equal(observed[0].get_completed, 0);
+  assert.equal(observed[0].last_client, 'locket');
+  assert.equal(observed[1].get_started, 0);
+  assert(Number.isFinite(Date.parse(observed[0].last_requested_at)));
+  completed(); completed();
+  sessions.beginImageDelivery(secondTicket, 'HEAD', 'browser')();
+  observed = sessions.get(initial.session_id).image_delivery;
+  assert.equal(observed[0].get_completed, 1);
+  assert.equal(observed[1].get_started, 0);
+  assert.equal(observed[1].head_started, 1); assert.equal(observed[1].head_completed, 1);
+  assert.equal(observed[1].last_client, 'browser');
+  observed[0].get_started = 999; observed.push({ received: 3 });
+  assert.equal(sessions.get(initial.session_id).image_delivery[0].get_started, 1);
+  assert.equal(sessions.get(initial.session_id).image_delivery.length, 2);
+  assert.equal(sessions.get(initial.session_id).received, 2);
+  assert.deepEqual(sessions.stats(), before);
+  assert.deepEqual(Object.keys(observed[1]).sort(), ['received', 'get_started', 'get_completed', 'head_started',
+    'head_completed', 'last_client', 'last_requested_at'].sort());
+});
+
+test('image delivery bounds counters and ignores unsupported clients, expired tickets and repeated completion', async t => {
+  let clock = 1_000;
+  const sessions = store(t, { now: () => clock, ttlMs: 1_000, renderAcknowledgement: async () => photos[0] });
+  const initial = create(sessions), first = await sessions.capture(initial.session_id, { image: encoded[0] });
+  const imageTicket = ticket(first.preview_url);
+  for (const method of ['GET', 'HEAD']) for (let index = 0; index < 1005; index++) {
+    const completed = sessions.beginImageDelivery(imageTicket, method, 'PRIVATE_UNSAFE_CLIENT');
+    completed(); completed();
+  }
+  const observed = sessions.get(initial.session_id).image_delivery[0];
+  assert.equal(observed.get_started, 999); assert.equal(observed.get_completed, 999);
+  assert.equal(observed.head_started, 999); assert.equal(observed.head_completed, 999);
+  assert.equal(observed.last_client, 'unknown');
+  assert.equal(observed.last_requested_at, new Date(clock).toISOString());
+  assert(!JSON.stringify(observed).includes('PRIVATE'));
+  sessions.beginImageDelivery(imageTicket, 'POST', 'browser')();
+  sessions.beginImageDelivery('missing', 'GET', 'browser')();
+  assert.deepEqual(sessions.get(initial.session_id).image_delivery[0], observed);
+  const pending = sessions.beginImageDelivery(imageTicket, 'HEAD', 'other');
+  clock += 1001;
+  pending();
+  sessions.beginImageDelivery(imageTicket, 'GET', 'locket')();
+  assert.throws(() => sessions.get(initial.session_id), error => error.code === 'SESSION_NOT_FOUND');
+  assert.deepEqual(sessions.stats(), { sessions: 0, images: 0, stored_bytes: 0 });
+});
+
+test('late delivery completion after deleting or closing a session cannot resurrect metadata', async t => {
+  for (const action of ['delete', 'close']) {
+    const sessions = store(t, { renderAcknowledgement: async () => photos[0] });
+    const initial = create(sessions), receipt = await sessions.capture(initial.session_id, { image: encoded[0] });
+    const complete = sessions.beginImageDelivery(ticket(receipt.preview_url), 'GET', 'locket');
+    if (action === 'delete') sessions.delete(initial.session_id);
+    else sessions.close();
+    complete(); complete();
+    assert.deepEqual(sessions.stats(), { sessions: 0, images: 0, stored_bytes: 0 });
+  }
+});
+
+test('HTTP delivery metadata separates actual GET and HEAD image responses and remains private', async t => {
+  const { request, base } = await httpServer(t, { sessionOptions: { renderAcknowledgement: async () => photos[0] } });
+  const initial = await (await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID })).json();
+  const sessionPath = '/v1/photobooth/sessions/' + initial.session_id;
+  const receipt = await (await request(sessionPath + '/photos', { image: encoded[0] })).json();
+  const imagePath = new URL(receipt.preview_url).pathname;
+  const locator = { session_id: initial.session_id, received: 1, ticket: ticket(receipt.preview_url) };
+  await (await request('/generateFilteredImage', locator)).json();
+  const read = async () => (await (await request(sessionPath)).json()).image_delivery;
+  assert.equal((await read())[0].get_started, 0);
+  const denied = await request(sessionPath, undefined, 'GET', false);
+  assert.equal(denied.status, 401);
+  assert(!(await denied.text()).includes('image_delivery'));
+  const png = await fetch(base + imagePath, { headers: { 'user-agent': 'Locket/TEST CFNetwork/1.0' } });
+  assert.equal(png.status, 200); assert.deepEqual(Buffer.from(await png.arrayBuffer()), photos[0]);
+  let observed = (await read())[0];
+  assert.equal(observed.get_started, 1); assert.equal(observed.get_completed, 1);
+  assert.equal(observed.last_client, 'locket');
+  const head = await fetch(base + imagePath, { method: 'HEAD', headers: { 'user-agent': 'Mozilla/5.0 Version/17.0 Safari/605.1.15' } });
+  assert.equal(head.status, 200); assert.equal((await head.arrayBuffer()).byteLength, 0);
+  observed = (await read())[0];
+  assert.equal(observed.head_started, 1); assert.equal(observed.head_completed, 1);
+  assert.equal(observed.get_started, 1); assert.equal(observed.get_completed, 1);
+  assert.equal(observed.last_client, 'browser');
+  for (const [agent, expected] of [['PRIVATE_RAW_UA', 'other'], ['', 'unknown'],
+    ['Locket/' + 'PRIVATE'.repeat(180), 'unknown'], ['notLocket/1.0', 'other']]) {
+    const response = await fetch(base + imagePath, { headers: { 'user-agent': agent } });
+    assert.equal(response.status, 200); await response.arrayBuffer();
+    const metadata = await read();
+    assert.equal(metadata[0].last_client, expected);
+    assert(!JSON.stringify(metadata).includes('PRIVATE'));
+  }
+  const before = await read();
+  assert.equal((await request(imagePath, {}, 'POST', false)).status, 405);
+  assert.equal((await request('/v1/photobooth/images/' + 'a'.repeat(43) + '.png', undefined, 'GET', false)).status, 404);
+  await (await request('/generateFilteredImage', locator)).json();
+  assert.deepEqual(await read(), before);
+  assert.equal((await (await request(sessionPath)).json()).received, 1);
+  await request(sessionPath, undefined, 'DELETE');
+  assert.equal((await request(imagePath, undefined, 'GET', false)).status, 404);
 });

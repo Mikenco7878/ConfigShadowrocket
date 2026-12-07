@@ -4,6 +4,7 @@ import { decodeBase64, inspectImage, ImageError, MAX_OUTPUT_BYTES } from './pipe
 import { renderPhotoboothTemplate } from './photobooth-templates.mjs';
 
 export const MKC_TEMPLATE_ID = 'mkc_ptb_noel_4';
+const MAX_DELIVERY_COUNT = 999;
 
 function record(value, keys) {
   return value && typeof value === 'object' && !Array.isArray(value) &&
@@ -79,6 +80,7 @@ export function createPhotoboothSessions({ publicOrigin, ttlMs = 15 * 60_000, ma
       received: session.received, total: 4,
       next_slot: session.received < 4 ? session.received + 1 : null,
       preview_url: session.previewUrl,
+      image_delivery: session.deliveries.map(delivery => ({ ...delivery })),
       expires_at: new Date(session.expiresAt).toISOString()
     };
   }
@@ -92,7 +94,7 @@ export function createPhotoboothSessions({ publicOrigin, ttlMs = 15 * 60_000, ma
       prune();
       if (sessions.size >= maxSessions) throw new ImageError(503, 'SESSION_CAPACITY', 'The session limit has been reached.');
       const session = { id: randomUUID(), expiresAt: now() + ttlMs, received: 0,
-        photos: [], photoBytes: 0, captures: new Map(), tickets: [], previewUrl: null, busy: false };
+        photos: [], photoBytes: 0, captures: new Map(), tickets: [], deliveries: [], previewUrl: null, busy: false };
       sessions.set(session.id, session);
       return snapshot(session);
     },
@@ -180,8 +182,11 @@ export function createPhotoboothSessions({ publicOrigin, ttlMs = 15 * 60_000, ma
         // Commit progress only after validation/rendering succeeds. A retry returns
         // the same ticket and slot, including when the HTTP response was lost.
         const ticket = randomBytes(32).toString('base64url');
-        images.set(ticket, { buffer: output, sessionId: id, expiresAt: session.expiresAt });
+        const delivery = { received, get_started: 0, get_completed: 0, head_started: 0, head_completed: 0,
+          last_client: 'unknown', last_requested_at: null };
+        images.set(ticket, { buffer: output, sessionId: id, expiresAt: session.expiresAt, delivery });
         session.tickets.push(ticket);
+        session.deliveries.push(delivery);
         session.previewUrl = origin + '/v1/photobooth/images/' + ticket + '.png';
         session.received = received;
         storedBytes += addedBytes;
@@ -207,6 +212,27 @@ export function createPhotoboothSessions({ publicOrigin, ttlMs = 15 * 60_000, ma
       const preview = images.get(ticket);
       if (!preview || preview.expiresAt <= now()) throw new ImageError(404, 'IMAGE_NOT_FOUND', 'The image has expired or does not exist.');
       return preview.buffer;
+    },
+
+    // Only the HTTP image route invokes this after selecting an HTTP 200.
+    // A direct buffer read, result POST or session read never counts as delivery.
+    beginImageDelivery(ticket, method, clientHint) {
+      if (closed || !['GET', 'HEAD'].includes(method)) return () => {};
+      const preview = images.get(ticket);
+      if (!preview || preview.expiresAt <= now()) return () => {};
+      const delivery = preview.delivery;
+      const started = method === 'GET' ? 'get_started' : 'head_started';
+      const completedKey = method === 'GET' ? 'get_completed' : 'head_completed';
+      delivery[started] = Math.min(MAX_DELIVERY_COUNT, delivery[started] + 1);
+      delivery.last_client = ['locket', 'browser', 'other', 'unknown'].includes(clientHint) ? clientHint : 'unknown';
+      delivery.last_requested_at = new Date(now()).toISOString();
+      let completed = false;
+      return () => {
+        if (completed) return;
+        completed = true;
+        if (closed || images.get(ticket) !== preview || preview.expiresAt <= now()) return;
+        delivery[completedKey] = Math.min(MAX_DELIVERY_COUNT, delivery[completedKey] + 1);
+      };
     },
 
     stats() { prune(); return { sessions: sessions.size, images: images.size, stored_bytes: storedBytes }; },
