@@ -1,0 +1,34 @@
+{
+  "source": "user-supplied-REF02-ACK-and-fourth-capture-logs",
+  "reference_build": "20261207_ref_02",
+  "reference_ack": {
+    "body_bytes": 679,
+    "unknown_fields_per_result_container": ["number", "number", "number"],
+    "jpeg_url_has_query": false,
+    "native_display_previously_confirmed": true
+  },
+  "reference_fourth_capture": {
+    "body_bytes": 1269,
+    "unknown_fields_per_result_container": ["string", "boolean"],
+    "jpeg_url_has_query": true,
+    "labeled_fourth_capture_by_user": true,
+    "native_composite_display_explicitly_confirmed_for_this_log": false
+  },
+  "common_verified_fields": {
+    "root_keys": ["result"],
+    "url_aliases_at_result_and_data": ["outputUrl", "output_url", "url", "imageUrl", "image_url"],
+    "result_status": 200,
+    "result_data_status": 200,
+    "content_type": "application/json",
+    "request_accept": "any",
+    "http_status": 200
+  },
+  "candidate_build": "20261207_m0_m1_28",
+  "candidate_transport": "native-307-then-scrubbed-read-only-result-POST",
+  "candidate_images": "existing-real-PNG-over-native-HTTPS",
+  "unknown_metadata_fabricated": false,
+  "private_reference_credentials_used_or_saved": false,
+  "root_cause_proven": false,
+  "candidate_iphone_verified": false,
+  "manual_render_deployment_required": true
+}

@@ -1,5 +1,60 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
+HƯỚNG DẪN HIỆN TẠI — UI26 / M2 BUILD28 / BACKEND28
+Đã nhận log REF02 cho ảnh1 và ảnh4. Cả hai đều JSON HTTP200, root=result,
+5alias URL trong result và result.data, status=200 ở cả hai tầng. Metadata phụ
+khác nhau (ACK3số; ảnh4string+boolean) vẫn bị che tên, không tự tạo giá trị giả.
+URL đuôi JPEG không phải bằng chứng native cấm PNG; giữ renderer PNG thật.
+
+Build28 áp dụng luồng HTTP307 của bản đang hoạt động cho phần đọc kết quả:
+  Native chọn Noel → bridge gửi ảnh đến backend qua API phiên hiện có.
+  Backend xác thực/nhận ảnh/ghép thành công → receipt có native_result_url.
+  Bridge lưu ticket đã nhận → trả307 đến URL JSON chỉ đọc trên backend MKC.
+  ptb_result_request.js tại đích thay toàn bộ header và body bằng bộ tối thiểu/{}.
+  Backend đọc ticket đã nhận → trả JSON qua HTTP thật → native tải PNG HTTPS thật.
+URL kết quả không chứa IMAGE_API_TOKEN; dùng cùng capability256bit của ảnh,
+chỉ đọc và hết hạn theo phiên15phút. Không tiếp tục upload/generate ở POST đọc.
+Backend từ chối credential gốc và body không rỗng; không nhận Authorization/Cookie
+Locket làm quyền backend. UDP chỉ bị chặn trên hostname Render để giữ hook TCP;
+không chặn UDP toàn cục hoặc đụng Spotify/YouTube.
+
+Result JSON legacy mới chỉ có root=result; result.data.status=200 được thêm theo
+mẫu đã quan sát. Endpoint locator POST cũ giữ hợp đồng cho rollback. Luồng mặc định
+không dùng ảnh giả api.locketcamera.com/ai-filters hoặc SDK binary relay. Vì PNG
+được native tải trực tiếp, last_image có thể null; xem /delivery để biết GET ảnh.
+last_return ban đầu awaiting_native_redirect/http307; chỉ response hook thật thấy
+marker của server mới ghi backend_response/http200/observer_seen=true. Cả hai
+trạng thái vẫn không thay thế xác nhận ảnh hiện trên màn hình.
+
+CÀI THEO ĐÚNG THỨ TỰ (lần này cần deploy Render):
+1. Render service mkc-photobooth, branch feat/mikenco-ptb-mvp: Manual Deploy /
+   Deploy latest commit. Root fix/image-backend, lệnh build/start và env giữ như cũ.
+   Restart/deploy làm mất phiên RAM đang dở; bắt đầu bộ4ảnh mới sau deploy.
+2. Mở https://mkc-photobooth.onrender.com/healthz. Cần build=20261207_m0_m1_28
+   và native_redirect=true trước khi thử. Nếu vẫn23 thì backend chưa cập nhật.
+3. Tắt bản PTB tham chiếu và REF01/REF02, M1. Bật MKC Locket PTB UI26 và thay
+   riêng M2 bằng module Build28, tải lại đủ5script trong module:
+   https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_28
+   Giữ HTTPS Decryption và chứng chỉ đã tin cậy. MITM đúng ba host của module;
+   endpoint đọc kết quả trên Render cần hook request mới để bỏ header/body gốc.
+4. Mở mới http://mkc-ptb-setup.invalid/, chọn Ghép Photobooth và legacy, token để
+   trống nếu đã lưu, Lưu một lần. Status cần setup_build28/capture_mode photobooth.
+5. Thử đúng MỘT ảnh Noel trước. Nếu có ACK1/4 thì X và chụp tiếp2..4. Nếu còn lỗi,
+   lấy /status và /delivery trước khi /preview; không cần chụp đủ4ảnh để lấy lỗi.
+   backend_update_required: backend cũ. redirect_guard_error: hook chưa đọc được
+   cấu hình/ticket. awaiting_native_redirect: chưa quan sát response đích. Native
+   HTTP error UNEXPECTED_CREDENTIALS/INVALID_INPUT: kiểm tra hook đích đã được tải.
+
+Rollback: tắt M2 để ngừng chuyển ảnh. Muốn quay lại Build27, pin module VÀ các
+script vào commit1f2816b; chỉ đổi query v= không khôi phục code nhánh. Backend28
+giữ API23 nên có thể giữ backend khi rollback module. Khôi phục bản PTB tham chiếu
+bằng cách tắt MKC UI/M2 và bật lại module gốc của bạn, không cần đổi mã truy cập.
+Đã kiểm thử138ca Node (có HTTP loopback4ảnh, scrubbing, replay, expiry, JSON/SSE),
+chưa xác minh307 tự động hoặc ảnh hiển thị trên iPhone. Chưa coi lỗi native đã sửa xong.
+Evidence: evidence/20261207-reference-pair-and-native-redirect.json.
+
+LỊCH SỬ ĐỐI CHIẾU
+
 MẪU ACK THÀNH CÔNG ĐẦU TIÊN — REF02
 Người dùng xác nhận log REF01 HTTP200/679byte là lúc Locket hiện ảnh xác nhận1.
 Root chỉ có result. result và result.data đều có5alias URL, status dạng số200

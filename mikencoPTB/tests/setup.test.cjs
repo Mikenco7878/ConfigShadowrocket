@@ -27,7 +27,7 @@ function run(request, values = new Map(), storage = true, options = {}) {
     assert(log.startsWith('[MKC-PTB-SETUP] '));
     const label = JSON.parse(log.slice('[MKC-PTB-SETUP] '.length));
     assert.deepEqual(Object.keys(label).sort(), ['build', 'state']);
-    assert.equal(label.build, '20261207_m0_m1_27');
+    assert.equal(label.build, '20261207_m0_m1_28');
     assert(/^[A-Z_]+$|^(?:page_ready|saved)$/.test(label.state));
     assert(!log.includes(secret));
     assert(!log.includes('PRIVATE_EXCEPTION'));
@@ -43,6 +43,24 @@ function run(request, values = new Map(), storage = true, options = {}) {
   return done[0];
 }
 function open(values) { return run({ url: origin + '/', method: 'GET' }, values); }
+
+test('status distinguishes waiting for 307 from an observed result and hides route capabilities', () => {
+  for (const state of ['awaiting_native_redirect', 'redirect_guard_error', 'backend_response']) {
+    const values = new Map([[configKey, JSON.stringify({ enabled: true, backend_origin: 'https://mkc-photobooth.onrender.com', backend_token: secret })],
+      ['MKC_PTB_LAST_BRIDGE_V1', JSON.stringify({ build: '20261207_m0_m1_28', state: 'backend_update_required' })],
+      ['MKC_PTB_LAST_RETURN_V1', JSON.stringify({ state, transport: 'http_redirect', profile: 'legacy',
+        response_protocol: 'json', http_status: state === 'awaiting_native_redirect' ? 307 : 200,
+        observer_seen: state === 'backend_response', ticket: 'PRIVATE_TICKET', Location: 'PRIVATE_URL' })]]);
+    const response = run({ url: origin + '/status', method: 'GET' }, values).response;
+    const report = JSON.parse(response.body);
+    assert.equal(report.last_capture.build, '20261207_m0_m1_28');
+    assert.equal(report.last_capture.state, 'backend_update_required');
+    assert.equal(report.last_return.state, state); assert.equal(report.last_return.transport, 'http_redirect');
+    assert.equal(report.last_return.observer_seen, state === 'backend_response');
+    assert.equal(report.last_return.http_status, state === 'awaiting_native_redirect' ? 307 : 200);
+    assert(!response.body.includes('PRIVATE')); assert(!response.body.includes(secret));
+  }
+});
 function save(values, { token = secret, nonce, browserOrigin = origin, profile, mode } = {}, options = {}) {
   const expected = nonce === undefined ? JSON.parse(values.get(nonceKey)).value : nonce;
   return run({ url: origin + '/save', method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: browserOrigin },
@@ -114,7 +132,7 @@ test('status is read-only and exposes only allowlisted metadata from private sto
   const before = [...values];
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
   const status = JSON.parse(response.body);
-  assert.equal(status.setup_build, '20261207_m0_m1_27');
+  assert.equal(status.setup_build, '20261207_m0_m1_28');
   assert.equal(status.configuration, 'stored');
   assert.equal(status.last_capture.state, 'backend_transport_error');
   assert.equal(status.last_capture.build, 'unknown');

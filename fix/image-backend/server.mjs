@@ -57,16 +57,17 @@ export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sess
     response.once('close', () => { if (!response.writableFinished) abort.abort(new Error('Client disconnected.')); });
     try {
       if (request.method === 'GET' && request.url === '/healthz') {
-        send(200, { status: 'ok', active, build: '20261207_m0_m1_23', native_result: true, image_delivery: true });
+        send(200, { status: 'ok', active, build: '20261207_m0_m1_28', native_result: true, image_delivery: true, native_redirect: true });
         return;
       }
       const sessionRoute = /^\/v1\/photobooth\/sessions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/photos)?$/.exec(request.url || '');
       const imageRoute = /^\/v1\/photobooth\/images\/([A-Za-z0-9_-]{43})\.png$/.exec(request.url || '');
       const createSession = request.url === '/v1/photobooth/sessions';
       const nativeResult = /^\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$/.test(request.url || '');
-      nativeReturnRoute = nativeResult;
-      if (nativeResult) response.setHeader('x-mkc-ptb-result', 'native-v1');
-      if (request.url !== '/v1/process-image' && !sessionRoute && !imageRoute && !createSession && !nativeResult) {
+      const redirectedResult = /^\/v1\/photobooth\/results\/([A-Za-z0-9_-]{43})\.json\?profile=(legacy|minimal)&protocol=(json|sse)$/.exec(request.url || '');
+      nativeReturnRoute = nativeResult || !!redirectedResult;
+      if (nativeReturnRoute) response.setHeader('x-mkc-ptb-result', 'native-v1');
+      if (request.url !== '/v1/process-image' && !sessionRoute && !imageRoute && !createSession && !nativeResult && !redirectedResult) {
         throw new ImageError(404, 'NOT_FOUND', 'Unknown backend endpoint.');
       }
       if (imageRoute) {
@@ -84,6 +85,40 @@ export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sess
         // 'finish' means bytes were handed to the network, not displayed by iOS.
         response.once('finish', completed);
         response.end(request.method === 'HEAD' ? undefined : image);
+        return;
+      }
+      if (redirectedResult) {
+        // The existing 256-bit image capability also grants read-only result JSON.
+        // A native 307 POST is scrubbed to {} by the narrowly scoped request hook.
+        // Never interpret the original Locket payload or accept its credentials.
+        if (!['GET', 'POST'].includes(request.method)) {
+          response.setHeader('allow', 'GET, POST');
+          throw new ImageError(405, 'METHOD_NOT_ALLOWED', 'Use GET or an empty POST to read the result.');
+        }
+        if (request.headers.authorization || request.headers.cookie) {
+          throw new ImageError(400, 'UNEXPECTED_CREDENTIALS', 'Original credentials must not accompany the result request.');
+        }
+        if (!booth) throw new ImageError(503, 'SESSIONS_NOT_CONFIGURED', 'Set IMAGE_PUBLIC_ORIGIN to enable sessions.');
+        if (request.method === 'POST') {
+          if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] || '') || request.headers['content-encoding']) {
+            throw new ImageError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use uncompressed application/json.');
+          }
+          if (Number(request.headers['content-length']) > 1024) throw new ImageError(413, 'REQUEST_TOO_LARGE', 'Result requests must contain an empty object.');
+          const payload = await readBody(request, 1024);
+          if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Object.keys(payload).length) {
+            throw new ImageError(400, 'INVALID_INPUT', 'Result requests must contain an empty object.');
+          }
+        } else if (request.headers['transfer-encoding'] || Number(request.headers['content-length']) > 0) {
+          throw new ImageError(400, 'INVALID_INPUT', 'Result GET requests cannot contain a body.');
+        }
+        const result = booth.redirectedResult(redirectedResult[1], redirectedResult[2]);
+        response.setHeader('x-mkc-ptb-received', String(result.received));
+        response.setHeader('x-mkc-ptb-profile', result.profile);
+        response.setHeader('access-control-allow-origin', '*');
+        if (redirectedResult[3] === 'sse') {
+          response.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+          response.end('data: ' + JSON.stringify(result.envelope) + '\n\n');
+        } else send(200, result.envelope);
         return;
       }
       const authorization = /^Bearer ([A-Za-z0-9_+/=-]{32,128})$/.exec(request.headers.authorization || '');
@@ -138,7 +173,10 @@ export function createImageServer({ token, timeoutMs = 45000, publicOrigin, sess
       if (sessionRoute) {
         const result = await booth.capture(sessionRoute[1], payload, { signal: abort.signal });
         abort.signal.throwIfAborted();
-        send(200, result);
+        // Advertise support on the accepted receipt so older deployments cannot
+        // silently redirect the app to an endpoint they do not implement.
+        const ticket = /\/([A-Za-z0-9_-]{43})\.png$/.exec(result.preview_url)[1];
+        send(200, { ...result, native_result_url: new URL(result.preview_url).origin + '/v1/photobooth/results/' + ticket + '.json' });
         return;
       }
       const output = await renderPhotoboothTemplate(payload, { signal: abort.signal });

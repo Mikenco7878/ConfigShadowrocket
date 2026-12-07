@@ -4,7 +4,7 @@
   var BACKEND = "https://mkc-photobooth.onrender.com";
   var CONFIG_KEY = "MKC_PTB_BACKEND_CONFIG_V1";
   var NONCE_KEY = "MKC_PTB_SETUP_NONCE_V1";
-  var BUILD = "20261207_m0_m1_27";
+  var BUILD = "20261207_m0_m1_28";
   var setupOutcome = null;
   var ERRORS = {
     STORAGE_UNAVAILABLE: "Shadowrocket chưa cung cấp storage cho script.",
@@ -13,7 +13,7 @@
     NONCE_INVALID: "Phiên cấu hình đã hết hạn hoặc không khớp. Mở lại trang.",
     FORM_ORIGIN: "Nguồn gửi form không hợp lệ. Mở trang cấu hình trực tiếp trong Safari.",
     FORM_CONTENT_TYPE: "Form không đúng định dạng. Mở lại trang cấu hình.",
-    FORM_BODY_MISSING: "Script không nhận được nội dung form. Kiểm tra M2 Build 27 và tải lại script.",
+    FORM_BODY_MISSING: "Script không nhận được nội dung form. Kiểm tra M2 Build 28 và tải lại script.",
     FORM_BODY_UNSUPPORTED: "Kiểu nội dung form chưa được hỗ trợ.",
     FORM_TOO_LARGE: "Nội dung form vượt giới hạn.",
     FORM_INVALID: "Nội dung form không hợp lệ. Mở lại trang cấu hình.",
@@ -157,10 +157,10 @@
     try {
       var rawLast = $persistentStore.read("MKC_PTB_LAST_BRIDGE_V1");
       var value = typeof rawLast === "string" && rawLast.length <= 4096 ? JSON.parse(rawLast) : null;
-      var states = ["backend_request", "source_check", "captured", "backend_error", "backend_timeout", "backend_transport_error", "backend_response_missing", "backend_body_unsupported", "backend_invalid_json", "configuration_missing", "configuration_or_input_error", "profile_filter_path_mismatch", "unsupported_image_transport", "unsupported_capture_id", "native_return_invalid", "native_return_storage_failed"];
+      var states = ["backend_request", "source_check", "captured", "backend_error", "backend_update_required", "backend_timeout", "backend_transport_error", "backend_response_missing", "backend_body_unsupported", "backend_invalid_json", "configuration_missing", "configuration_or_input_error", "profile_filter_path_mismatch", "unsupported_image_transport", "unsupported_capture_id", "native_return_invalid", "native_return_storage_failed"];
       var codes = ["UNAUTHORIZED", "SESSIONS_NOT_CONFIGURED", "SESSION_NOT_FOUND", "SESSION_COMPLETE", "SESSION_BUSY", "SERVER_BUSY", "SESSION_MEMORY_LIMIT", "IMAGE_URL_NOT_ALLOWED", "IMAGE_DOWNLOAD_FAILED", "IMAGE_DOWNLOAD_TIMEOUT", "UNSUPPORTED_IMAGE_SOURCE", "IMAGE_TOO_LARGE", "INVALID_INPUT", "INTERNAL_ERROR"];
       if (value && states.indexOf(value.state) !== -1) last = {
-        build: ["20261206_m0_m1_15", "20261206_m0_m1_17", "20261206_m0_m1_19", "20261207_m0_m1_20", "20261207_m0_m1_21", "20261207_m0_m1_22", "20261207_m0_m1_23", "20261207_m0_m1_24", "20261207_m0_m1_25", "20261207_m0_m1_27"].indexOf(value.build) !== -1 ? value.build : "unknown",
+        build: ["20261206_m0_m1_15", "20261206_m0_m1_17", "20261206_m0_m1_19", "20261207_m0_m1_20", "20261207_m0_m1_21", "20261207_m0_m1_22", "20261207_m0_m1_23", "20261207_m0_m1_24", "20261207_m0_m1_25", "20261207_m0_m1_27", "20261207_m0_m1_28"].indexOf(value.build) !== -1 ? value.build : "unknown",
         state: value.state,
         native_accept: ["event_stream", "json", "any", "missing", "other"].indexOf(value.native_accept) !== -1 ? value.native_accept : "unknown",
         native_filter_type: ["normal", "cutout", "missing", "other"].indexOf(value.native_filter_type) !== -1 ? value.native_filter_type : "unknown",
@@ -177,17 +177,17 @@
     try {
       var returnRaw = $persistentStore.read("MKC_PTB_LAST_RETURN_V1");
       var returned = typeof returnRaw === "string" && returnRaw.length <= 2048 ? JSON.parse(returnRaw) : null;
-      if (returned && ["source_check_ready", "awaiting_native_response", "backend_response", "native_error", "unrecognized_response", "fetching_result", "result_ready", "result_error", "result_transport_error", "result_timeout", "result_invalid"].indexOf(returned.state) !== -1) lastReturn = {
+      if (returned && ["source_check_ready", "awaiting_native_response", "awaiting_native_redirect", "redirect_guard_error", "backend_response", "native_error", "unrecognized_response", "fetching_result", "result_ready", "result_error", "result_transport_error", "result_timeout", "result_invalid"].indexOf(returned.state) !== -1) lastReturn = {
         state: returned.state,
         profile: ["legacy", "minimal"].indexOf(returned.profile) !== -1 ? returned.profile : null,
         backend_marker: returned.backend_marker === true,
         observer_seen: returned.observer_seen === true,
-        transport: ["http_client", "local_response"].indexOf(returned.transport) !== -1 ? returned.transport : null,
+        transport: ["http_client", "local_response", "http_redirect"].indexOf(returned.transport) !== -1 ? returned.transport : null,
         response_protocol: ["json", "sse"].indexOf(returned.response_protocol) !== -1 ? returned.response_protocol : null,
         transport_error: ["timeout", "dns", "tls", "offline", "network_error"].indexOf(returned.transport_error) !== -1 ? returned.transport_error : null,
         response_body_kind: ["string", "arraybuffer", "typed_array", "missing", "object", "other"].indexOf(returned.response_body_kind) !== -1 ? returned.response_body_kind : null,
         elapsed_ms: Number.isInteger(returned.elapsed_ms) && returned.elapsed_ms >= 0 && returned.elapsed_ms <= 60000 ? returned.elapsed_ms : null,
-        error_code: ["UNAUTHORIZED", "RESULT_NOT_FOUND", "SESSION_NOT_FOUND", "SESSIONS_NOT_CONFIGURED", "INVALID_INPUT", "INVALID_JSON", "REQUEST_TOO_LARGE", "METHOD_NOT_ALLOWED", "UNSUPPORTED_MEDIA_TYPE", "INTERNAL_ERROR"].indexOf(returned.error_code) !== -1 ? returned.error_code : null,
+        error_code: ["UNAUTHORIZED", "RESULT_NOT_FOUND", "SESSION_NOT_FOUND", "SESSIONS_NOT_CONFIGURED", "INVALID_INPUT", "INVALID_JSON", "REQUEST_TOO_LARGE", "METHOD_NOT_ALLOWED", "UNSUPPORTED_MEDIA_TYPE", "UNEXPECTED_CREDENTIALS", "INTERNAL_ERROR"].indexOf(returned.error_code) !== -1 ? returned.error_code : null,
         recorded_at: typeof returned.recorded_at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(returned.recorded_at) && isFinite(Date.parse(returned.recorded_at)) ? returned.recorded_at : null,
         http_status: Number.isInteger(returned.http_status) && returned.http_status >= 100 && returned.http_status <= 599 ? returned.http_status : null,
         received: Number.isInteger(returned.received) && returned.received >= 1 && returned.received <= 4 ? returned.received : null
@@ -231,7 +231,7 @@
       var hasConfig = savedStatus.configuration === "stored";
       reply(200, '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
         '<title>MKC Photobooth</title><style>body{font:17px system-ui;max-width:560px;margin:36px auto;padding:20px;line-height:1.5}input,select,button{box-sizing:border-box;width:100%;padding:14px;font:inherit;margin:10px 0}button{background:#1456a0;color:white;border:0;border-radius:8px}</style>' +
-        '<h1>Noel 4 ảnh</h1><p>Setup Build 27</p><p>Backend: ' + BACKEND + '</p>' +
+        '<h1>Noel 4 ảnh</h1><p>Setup Build 28</p><p>Backend: ' + BACKEND + '</p>' +
         '<p><a href="/status">Xem trạng thái cấu hình và lần chụp gần nhất</a></p>' +
         '<p><a href="/delivery">Kiểm tra lượt tải ảnh từ backend</a></p>' +
         '<p><a href="/preview">Mở ảnh backend gần nhất</a></p>' +
@@ -311,7 +311,7 @@
     var status = statusCode(code);
     // Never serialize the submitted value, storage content or original exception.
     setupOutcome = code;
-    reply(status, ERRORS[code] + "\nMã lỗi: " + code + "\nSetup Build 27. Không gửi token; chỉ gửi mã lỗi hoặc dòng [MKC-PTB-SETUP].", false);
+    reply(status, ERRORS[code] + "\nMã lỗi: " + code + "\nSetup Build 28. Không gửi token; chỉ gửi mã lỗi hoặc dòng [MKC-PTB-SETUP].", false);
     label(code);
   }
   // Read the result through a separate GET instead of rendering a POST response.

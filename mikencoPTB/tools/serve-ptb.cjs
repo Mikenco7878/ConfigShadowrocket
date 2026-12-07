@@ -14,6 +14,7 @@ const files = new Map([
   ['scripts/ptb_image_download.js', 'application/javascript; charset=utf-8'],
   ['scripts/ptb_image_bridge.js', 'application/javascript; charset=utf-8'],
   ['scripts/ptb_native_return.js', 'application/javascript; charset=utf-8'],
+  ['scripts/ptb_result_request.js', 'application/javascript; charset=utf-8'],
   ['scripts/ptb_backend_setup.js', 'application/javascript; charset=utf-8'],
   ['scripts/ptb_rc_fetch_metadata.js', 'application/javascript; charset=utf-8'],
   ['assets/mkc_ptb_noel_4.template.json', 'application/json; charset=utf-8'],

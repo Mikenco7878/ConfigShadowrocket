@@ -47,6 +47,7 @@ function envelopeFor(profile) {
 
 function run({ accept, profile = 'legacy', filterType = 'normal', includeFilterType = true, headers = {}, received = 1 } = {}) {
   const config = { enabled: true, backend_origin: own, backend_token: 'synthetic_protocol_test_key_'.repeat(2),
+    response_transport: 'http_client', // Explicit fallback; native redirect has separate integration coverage.
     filter_path: ['data', 'filter_id'], image_path: ['data', 'image_url'], allow_image_url: true,
     native_image_proxy: false, response_profile: profile, response_template: { result: { data: { output_url: '$MKC_PREVIEW_URL' } } } };
   const values = new Map([[configKey, JSON.stringify(config)]]);

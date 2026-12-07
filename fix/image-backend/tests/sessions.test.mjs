@@ -187,7 +187,8 @@ test('HTTP session API requires auth, returns PNG previews and keeps the legacy 
   const health = await request('/healthz');
   assert.equal(health.status, 200);
   const healthBody = await health.json();
-  assert.equal(healthBody.build, '20261207_m0_m1_23');
+  assert.equal(healthBody.build, '20261207_m0_m1_28');
+  assert.equal(healthBody.native_redirect, true);
   assert.equal(healthBody.native_result, true);
   assert.equal(healthBody.image_delivery, true);
   const unauthorized = await request('/v1/photobooth/sessions', { template_id: MKC_TEMPLATE_ID }, 'POST', false);

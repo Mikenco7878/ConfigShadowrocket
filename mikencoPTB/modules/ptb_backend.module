@@ -1,23 +1,27 @@
 #!name=MKC PTB Backend Bridge (M2)
-#!desc=Build 27. Legacy JSON includes root image aliases observed on MP backend. Backend23 unchanged; native verification pending.
-# Build: 20261207_m0_m1_27
-# Updated: 21:06:40 07/12/2026 (UTC+7)
+#!desc=Build 28. Native 307 to read-only accepted results; original credentials/body scrubbed. Requires backend28 deployment. Device verification pending.
+# Build: 20261207_m0_m1_28
+# Updated: 22:11:39 07/12/2026 (UTC+7)
 
 # Keep mkc.sgmodule enabled for the catalog. Other filters pass through.
 # Disable other modules rewriting generateFilteredImage while testing this bridge.
 # Without MKC_PTB_BACKEND_CONFIG_V1 this module does not route image requests.
-# Session creation 10s; capture 35s; result 6s with 8s watchdog; whole flow bounded at 55s.
+# Session creation 10s; capture 35s; whole capture flow bounded at 55s.
 [Script]
 # Virtual local setup page; form data is handled by this script, never forwarded.
-mkc_ptb_setup = type=http-request,pattern=^http:\/\/mkc-ptb-setup\.invalid(?:\/(?:save|preview|delivery|favicon\.ico|status(?:\?code=[A-Z_]+)?)?)?$,requires-body=true,max-size=8192,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_backend_setup.js?v=20261207_m0_m1_27
-mkc_ptb_backend = type=http-request,pattern=^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$,requires-body=true,max-size=8388608,timeout=60,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_bridge.js?v=20261207_m0_m1_27
+mkc_ptb_setup = type=http-request,pattern=^http:\/\/mkc-ptb-setup\.invalid(?:\/(?:save|preview|delivery|favicon\.ico|status(?:\?code=[A-Z_]+)?)?)?$,requires-body=true,max-size=8192,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_backend_setup.js?v=20261207_m0_m1_28
+mkc_ptb_backend = type=http-request,pattern=^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$,requires-body=true,max-size=8388608,timeout=60,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_bridge.js?v=20261207_m0_m1_28
+# Native redirect destination: replace headers and body before any HTTP forwarding.
+mkc_ptb_result_request = type=http-request,pattern=^https:\/\/mkc-photobooth\.onrender\.com(?::443)?\/v1\/photobooth\/results\/[A-Za-z0-9_-]{43}\.json\?profile=(?:legacy|minimal)&protocol=(?:json|sse)$,requires-body=true,max-size=8388608,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_result_request.js?v=20261207_m0_m1_28
 # Optional diagnostics: does not read or modify the response body.
-mkc_ptb_native_return = type=http-response,pattern=^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net|mkc-photobooth\.onrender\.com)(?::443)?\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$,requires-body=false,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_native_return.js?v=20261207_m0_m1_27
+mkc_ptb_native_return = type=http-response,pattern=^https:\/\/(?:(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net|mkc-photobooth\.onrender\.com)(?::443)?\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?|mkc-photobooth\.onrender\.com(?::443)?\/v1\/photobooth\/results\/[A-Za-z0-9_-]{43}\.json\?profile=(?:legacy|minimal)&protocol=(?:json|sse))$,requires-body=false,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_native_return.js?v=20261207_m0_m1_28
 
 # Same-origin image downloads: only accepted MKC tickets are routed by this script.
-mkc_ptb_image_download = type=http-request,pattern=^https:\/\/api\.locketcamera\.com\/ai-filters\/[A-Za-z0-9_-]{43}\.png(?:\?[^#]*)?$,requires-body=false,timeout=15,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_download.js?v=20261207_m0_m1_27
+mkc_ptb_image_download = type=http-request,pattern=^https:\/\/api\.locketcamera\.com\/ai-filters\/[A-Za-z0-9_-]{43}\.png(?:\?[^#]*)?$,requires-body=false,timeout=15,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_download.js?v=20261207_m0_m1_28
 
 [Rule]
+# Keep the native redirect destination on TCP so its sanitizing MITM hook runs.
+AND,((DOMAIN,mkc-photobooth.onrender.com),(PROTOCOL,UDP)),REJECT
 DOMAIN,mkc-ptb-setup.invalid,DIRECT
 
 [Host]

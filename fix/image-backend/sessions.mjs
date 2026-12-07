@@ -122,6 +122,25 @@ export function createPhotoboothSessions({ publicOrigin, ttlMs = 15 * 60_000, ma
       return { received: payload.received, profile, envelope };
     },
 
+    redirectedResult(ticket, profile = 'legacy') {
+      if (typeof ticket !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(ticket) || !['legacy', 'minimal'].includes(profile)) {
+        throw new ImageError(400, 'INVALID_INPUT', 'Provide an accepted result ticket and profile.');
+      }
+      prune();
+      const preview = images.get(ticket);
+      if (!preview || preview.expiresAt <= now()) throw new ImageError(404, 'RESULT_NOT_FOUND', 'The result has expired or does not exist.');
+      const session = find(preview.sessionId);
+      const received = session.tickets.indexOf(ticket) + 1;
+      if (received < 1) throw new ImageError(404, 'RESULT_NOT_FOUND', 'The accepted result was not found.');
+      const url = origin + '/v1/photobooth/images/' + ticket + '.png';
+      const urls = { outputUrl: url, output_url: url, imageUrl: url, image_url: url, url };
+      // Common verified reference fields for ACK and fourth-capture responses. Unknown metadata
+      // is not fabricated. This does not change the older authenticated locator API.
+      const envelope = profile === 'minimal' ? { result: { data: { output_url: url } } }
+        : { result: { ...urls, status: 200, data: { ...urls, status: 200 } } };
+      return { received, profile, envelope };
+    },
+
     async capture(id, payload, { signal } = {}) {
       const session = find(id);
       if (!record(payload, ['image', 'image_url', 'capture_id']) ||

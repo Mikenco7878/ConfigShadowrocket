@@ -17,7 +17,7 @@
     $done(value);
   }
   function record(state, received) {
-    var value = { build: "20261207_m0_m1_27", state: state, recorded_at: new Date().toISOString(),
+    var value = { build: "20261207_m0_m1_28", state: state, recorded_at: new Date().toISOString(),
       native_accept: nativeAccept, native_filter_type: nativeFilterType,
       received: typeof received === "number" ? received : null,
       backend_http_status: backendStatus, backend_error_code: backendCode,
@@ -162,7 +162,7 @@
     var profile = config.response_profile === "minimal" ? "minimal" : "legacy";
     var began = Date.now(), status = null, marker = false, code = null, kind = null, transport = null;
     function saveReturn(state) {
-      var value = { build: "20261207_m0_m1_27", state: state, recorded_at: new Date().toISOString(),
+      var value = { build: "20261207_m0_m1_28", state: state, recorded_at: new Date().toISOString(),
         response_protocol: nativeAccept === "event_stream" ? "sse" : "json",
         transport: "http_client", profile: profile, received: receipt.received, http_status: status,
         backend_marker: marker, observer_seen: false, error_code: code,
@@ -254,6 +254,46 @@
         } catch (ignored) { reject("result_invalid"); }
       });
     } catch (error) { transport = errorClass(error); reject("result_transport_error"); }
+  }
+
+  function redirectResult(session, receipt) {
+    var prefix = config.backend_origin + '/v1/photobooth/images/';
+    var ticket = receipt.preview_url.slice(prefix.length, -4);
+    var resultUrl = config.backend_origin + '/v1/photobooth/results/' + ticket + '.json';
+    if (receipt.native_result_url !== resultUrl) return fail('backend_update_required');
+    var routes;
+    try {
+      var raw = $persistentStore.read('MKC_PTB_IMAGE_ROUTES_V1');
+      routes = typeof raw === 'string' && raw.length <= 8192 ? JSON.parse(raw) : [];
+    } catch (ignored) { routes = []; }
+    if (!Array.isArray(routes)) routes = [];
+    routes = routes.filter(function (route) {
+      return route && /^[A-Za-z0-9_-]{43}$/.test(route.ticket || '') && route.ticket !== ticket &&
+        typeof route.expires_at === 'number' && route.expires_at > Date.now();
+    }).slice(-15);
+    routes.push({ ticket: ticket, received: receipt.received,
+      expires_at: Math.min(Date.parse(session.expires_at), Date.now() + 900000) });
+    var routeText = JSON.stringify(routes);
+    try {
+      $persistentStore.write(routeText, 'MKC_PTB_IMAGE_ROUTES_V1');
+      if ($persistentStore.read('MKC_PTB_IMAGE_ROUTES_V1') !== routeText) return fail('native_return_storage_failed');
+    } catch (ignored) { return fail('native_return_storage_failed'); }
+    var profile = config.response_profile === 'minimal' ? 'minimal' : 'legacy';
+    var protocol = nativeAccept === 'event_stream' ? 'sse' : 'json';
+    var value = { build: '20261207_m0_m1_28', state: 'awaiting_native_redirect', profile: profile,
+      transport: 'http_redirect', response_protocol: protocol, received: receipt.received,
+      recorded_at: new Date().toISOString(), http_status: 307, backend_marker: false, observer_seen: false };
+    try {
+      $persistentStore.write('null', 'MKC_PTB_LAST_IMAGE_V1');
+      $persistentStore.write(JSON.stringify(value), 'MKC_PTB_LAST_RETURN_V1');
+      console.log('[MKC-PTB-RETURN] ' + JSON.stringify(value));
+    } catch (ignored) {}
+    // Let the native HTTP client follow a real redirect, as in the working
+    // reference. The destination hook removes all original headers/body.
+    finish({ response: { status: 307, headers: {
+      Location: resultUrl + '?profile=' + profile + '&protocol=' + protocol,
+      'Cache-Control': 'no-store', 'Content-Length': '0'
+    }, body: '' } });
   }
 
   try {
@@ -353,9 +393,9 @@
             typeof body.preview_url !== "string" || body.preview_url.indexOf(prefix) !== 0 ||
             !/^[A-Za-z0-9_-]{43}\.png$/.test(body.preview_url.slice(prefix.length))) return fail("backend_error");
         label("captured", body.received);
-        // Fetch the real backend envelope through the proven SDK transport.
+        // Default to native HTTP delivery; retain the explicit SDK fallback for rollback.
         if (config.backend_origin === "https://mkc-photobooth.onrender.com" && config.response_transport !== "synthetic") {
-          return relayResult(state, body);
+          return config.response_transport === 'http_client' ? relayResult(state, body) : redirectResult(state, body);
         }
         var nativeText = JSON.stringify(config.response_template, function (key, value) {
           if (value === "$MKC_PREVIEW_URL") return body.preview_url;

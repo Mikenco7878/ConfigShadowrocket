@@ -12,6 +12,7 @@ const ticket = 'a'.repeat(43);
 // Synthetic test profile only. This does not establish Locket's native schema.
 const profile = {
   enabled: true, backend_origin: origin, backend_token: 'synthetic_backend_key_'.repeat(2),
+  response_transport: 'http_client', // Keep regression coverage for the previous explicit transport.
   filter_path: ['data', 'filterId'], image_path: ['data', 'image'],
   response_template: { result: { imageUrl: '$MKC_PREVIEW_URL', count: '$MKC_RECEIVED' } }
 };
@@ -352,7 +353,7 @@ function relayMock(callback, index, result) {
   else result(callback);
 }
 
-test('production uses the SDK to relay exact backend JSON for both profiles and native endpoints', async () => {
+test('explicit http_client fallback relays backend JSON for both profiles and native endpoints', async () => {
   for (const selected of ['legacy', 'minimal']) for (const endpoint of ['generateFilteredImage', 'applyFilter']) {
     const config = { ...profile, backend_origin: own, response_profile: selected, native_image_proxy: false };
     const input = request(); input.url = 'https://api.locketcamera.com/' + endpoint;
