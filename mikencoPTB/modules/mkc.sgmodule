@@ -1,7 +1,7 @@
 #!name=MKC Locket PTB
-#!desc=Build 13. Updated: 19:38:14 06/12/2026 (UTC+7). Filter selection flags enabled; automatic sheet reopening disabled. Device verification pending.
-# Build: 20261206_m0_m1_13
-# Updated: 19:38:14 06/12/2026 (UTC+7)
+#!desc=Build 26. Noel descriptor aligned with MP normal overlay filters; alpha overlay matches renderer. Native capture not yet verified.
+# Build: 20261207_ui_26
+# Updated: 20:43:29 07/12/2026 (UTC+7)
 # Author: Mikenco7878
 
 [Script]
@@ -13,7 +13,7 @@ mkc_ptb_rc_fetch = type=http-request,pattern=^https:\/\/firebaseremoteconfig\.go
 revenuecat = type=http-response,pattern=^https:\/\/api\.revenuecat\.com\/v[1-9][0-9]*\/(?:receipts|subscribers\/[^/?#]+)(?:\?[^#]*)?$,requires-body=true,max-size=-1,timeout=60,argument=debug,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/revenuecat.js?v=20261206_m0_m1_13
 deleteHeader = type=http-request,pattern=^https:\/\/api\.revenuecat\.com\/v[1-9][0-9]*\/(?:receipts|subscribers\/[^/?#]+)(?:\?[^#]*)?$,timeout=60,argument=debug,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/deleteHeader.js?v=20261206_m0_m1_13
 # Selection flags are scoped to RC; existing native filter definitions remain unchanged.
-locket_rc = type=http-response,pattern=^https:\/\/firebaseremoteconfig\.googleapis\.com\/v1\/projects\/locket-4252a\/namespaces\/firebase:fetch(?:\?[^#]*)?$,requires-body=true,max-size=2097152,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/forceLocketGold.js?v=20261206_m0_m1_13
+locket_rc = type=http-response,pattern=^https:\/\/firebaseremoteconfig\.googleapis\.com\/v1\/projects\/locket-4252a\/namespaces\/firebase:fetch(?:\?[^#]*)?$,requires-body=true,max-size=2097152,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/forceLocketGold.js?v=20261207_ui_26
 
 [MITM]
 enable = true

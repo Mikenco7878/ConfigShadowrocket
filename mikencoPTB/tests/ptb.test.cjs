@@ -106,7 +106,7 @@ test('Noel candidate includes its own name and thumbnail, with an unchanged nati
   assert.equal(manifest.backend_candidate.capture_device_verified, true);
   assert.equal(manifest.backend_candidate.response_profile_device_verified, false);
   assert.equal(manifest.device_observation.native_preview_visible, false);
-  assert.equal(manifest.registration.device_verified, true);
+  assert.equal(manifest.registration.device_verified, false);
   for (const key of ['remoteFilters', 'remote_filters', 'filters']) {
     assert.equal(configured[key].length, 1);
     const frame = configured[key][0];
@@ -115,13 +115,15 @@ test('Noel candidate includes its own name and thumbnail, with an unchanged nati
     assert.equal(frame.name, 'Noel 4 ảnh');
     assert.equal(frame.category, groupTitle);
     assert.equal(frame.prompt, id);
-    assert.equal(frame.imageUrl, manifest.thumbnail.url);
+    assert.equal(frame.imageUrl, manifest.production_overlay.url);
     assert.equal(frame.iconUrl, manifest.thumbnail.url);
     assert.equal(frame.icon.remoteImage, manifest.thumbnail.url);
-    assert.equal(new URL(frame.imageUrl).pathname.split('/').at(-1), manifest.thumbnail.file);
-    assert.equal(frame.overlay, false, 'opaque thumbnail must not be applied as an alpha overlay');
-    assert.equal(frame.overlayImageUrl, undefined);
-    assert.equal(frame.overlayImageURL, undefined);
+    assert.equal(new URL(frame.imageUrl).pathname.split('/').at(-1), manifest.production_overlay.file);
+    assert.equal(frame.type, 'normal');
+    assert.equal(frame.filterType, 'normal');
+    assert.equal(frame.overlay, true);
+    assert.equal(frame.overlayImageUrl, manifest.production_overlay.url);
+    assert.equal(frame.overlayImageURL, manifest.production_overlay.url);
     assert.equal(frame.outputUrl, null);
     assert.equal(frame.productUrl, null);
     assert(!configured[key].some(filter => filter.id === uiFilterId), 'never rename the native fallback');
@@ -206,7 +208,7 @@ test('catalog merge preserves native definitions and refreshes only MKC metadata
 test('base module does not pass removed registration arguments', () => {
   const line = read('modules/mkc.sgmodule').split(/\r?\n/).find(line => line.startsWith('locket_rc ='));
   assert(!line.includes('argument='));
-  assert(line.includes('v=20261206_m0_m1_13'));
+  assert(line.includes('v=20261207_ui_26'));
   const configured = configOf(remote({}).result);
   assert.equal(configured.sheet_filters[0].title.en, groupTitle);
   assert.equal(configured.filters[0].name, 'Noel 4 ảnh');
@@ -568,7 +570,7 @@ test('template has four non-overlapping in-canvas slots and a valid PNG thumbnai
   assert.equal(template.template_id, id);
   assert.equal(template.display_name, 'Noel 4 ảnh');
   assert.equal(template.layout.slots.length, 4);
-  assert.equal(template.production_overlay, null);
+  assert.equal(template.production_overlay.native_device_verified, false);
   const png = fs.readFileSync(path.join(base, 'assets', template.thumbnail.file));
   assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
   assert.equal(png.readUInt32BE(16), template.layout.canvas.width);

@@ -1,8 +1,9 @@
 // Locket Remote Config
-// Updated: 19:38:14 06/12/2026 (UTC+7) - build 13, filter sheet selection configuration.
+// Build 26: align only the custom PTB descriptor with mplocket's normal overlay filters.
 (function () {
 var result = {};
 var noelThumbnailUrl = "https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/assets/mkc_ptb_noel_4.thumbnail.png?v=20261206_m0_m1_11";
+var noelOverlayUrl = "https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/assets/mkc_ptb_noel_4.overlay.png?v=20261207_ui_26";
 // Catalog shape comes from remote/decoded/Locket_Unlocked.js; device support is unverified.
 var noelFrame = {
   uid: "mkc_ptb_noel_4",
@@ -12,10 +13,11 @@ var noelFrame = {
   prompt: "mkc_ptb_noel_4",
   style: "cutout",
   type: "normal",
-  filterType: "cutout",
-  // The opaque thumbnail is not a production alpha overlay.
-  overlay: false,
-  imageUrl: noelThumbnailUrl,
+  filterType: "normal",
+  overlay: true,
+  imageUrl: noelOverlayUrl,
+  overlayImageUrl: noelOverlayUrl,
+  overlayImageURL: noelOverlayUrl,
   iconUrl: noelThumbnailUrl,
   tintColor: "#D90429",
   colors: ["#D90429", "#2B9348"],

@@ -1,0 +1,18 @@
+{
+  "source": "local-reference-inspection-and-synthetic-vm-execution",
+  "reference_files": ["mplocket/locketmphong.js", "remote/decoded/Locket_Unlocked.js", "remote/decoded/locket_filter_unlock.js"],
+  "mp_item_id": "pb_cortis_4cut",
+  "mp_descriptor": {"style": "cutout", "type": "normal", "filterType": "normal", "overlay": true, "overlay_url_fields": ["overlayImageUrl", "overlayImageURL"]},
+  "previous_mkc_descriptor": {"filterType": "cutout", "overlay": false},
+  "ui_build": "20261207_ui_26",
+  "m2_changed": false,
+  "backend_changed": false,
+  "overlay_source": "production-renderer-exact-slot-mask",
+  "all_four_holes_transparent": true,
+  "all_decoration_pixels_preserved": true,
+  "tests_passed": 122,
+  "native_cause_confirmed": false,
+  "native_device_verified": false,
+  "reference_server_source_available": false,
+  "production_credentials_or_photos_used_by_agent": false
+}

@@ -1,6 +1,43 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-HƯỚNG DẪN HIỆN TẠI — backend23 / M2 build25 — 07/12/2026 (UTC+7)
+HƯỚNG DẪN HIỆN TẠI — UI26 / M2 build25 / backend23 — 07/12/2026 (UTC+7)
+
+RÀ SOÁT LẠI MP VÀ REMOTE/DECODED
+MP không chứa thuật toán ghép hay schema response do server sinh. Nó relay
+POST/JSON và GET/binary; M225 đã áp dụng cơ chế đó. remote/decoded/
+locket_filter_unlock.js93–95 để generateFilteredImage đi qua, không ghép ảnh.
+Không sử dụng nhánh biến lỗi thành200 hoặc Receipt/Gold làm cách sửa ảnh.
+Không có source server MP trong thư mục để khẳng định hợp đồng native.
+
+Phát hiện khác biệt descriptor chưa sửa trong UI13: MKC dùng filterType=cutout,
+overlay=false, không khai overlayImageUrl/overlayImageURL. Đã thực thi cấu hình
+MP trong VM (không gọi mạng) lấy đúng item pb_cortis_4cut: style=cutout,
+type=normal, filterType=normal, overlay=true và có cả hai overlay URL.
+UI26 căn riêng Noel theo những field đó; id, prompt, nhóm, tên và picker giữ.
+Không bật overlay bằng thumbnail opaque vì sẽ che ảnh. Asset mới
+mkc_ptb_noel_4.overlay.png được xuất từ chính mask renderer production:
+alpha0 ở đúng bốn ô ảnh, toàn bộ pixel trang trí giữ nguyên. imageUrl và hai
+overlay URL dùng asset alpha; icon/thumbnail riêng vẫn giữ như cũ.
+
+Đây là căn descriptor theo reference, CHƯA chứng minh nguyên nhân native.
+Không đổi protocol, schema, routing M225 hoặc renderer/backend để tránh thêm
+thay đổi không có nguồn. Không tạo ACK giả thay cho ảnh thật.
+
+CÀI: lần này THAY module giao diện MKC Locket PTB cũ bằng UI26:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/mkc.sgmodule?v=20261207_ui_26
+Tải lại forceLocketGold.js có query20261207_ui_26. Không bật hai bản UI cùng
+lúc. Giữ M225, token và MITM đã có; KHÔNG cần deploy Render hoặc lưu setup lại
+nếu capture_mode=photobooth. Khởi động lại Locket, chọn Noel4 và thử một ảnh.
+Nếu vẫn lỗi, gửi status/delivery; không coi restart là bằng chứng RC đã fetch
+hoặc activate. Group/item hiện không chứng minh descriptor mới đã được nạp.
+
+PASS122/122 Node, kiểm tra syntax các source/test liên quan. Có test toàn bộ
+pixel alpha và decoration, đối chiếu descriptor, sinh asset reproducible và
+regression bridge/backend hiện tại. Chưa có xác nhận iPhone cho UI26.
+Rollback UI: import lại module ở commit bca6fe0 (UI13), hoặc tắt module UI26.
+M225/backend23 không đổi. Không commit/copy file tham khảo MP untracked.
+
+LỊCH SỬ — backend23 / M2 build25 — 07/12/2026 (UTC+7)
 
 ÁP DỤNG LUỒNG MP LOCKET
 Đã đọc mplocket/locketmphong.sgmodule và locketmphong.js v7.6. Nhánh POST

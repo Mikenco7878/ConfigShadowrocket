@@ -1,6 +1,18 @@
 Photobooth MKC — M0 + M1
 
-## Hướng dẫn hiện tại — backend23 và M2 build25 (07/12/2026, UTC+7)
+## Hướng dẫn hiện tại — UI26, backend23 và M225 (07/12/2026, UTC+7)
+
+Sửa descriptor UI13 sau đối chiếu item pb_cortis_4cut thật của mplocket:
+filterType normal, overlay true, đủ hai overlay URL. Dùng PNG alpha mới từ
+đúng mask bốn ô của renderer; icon/thumbnail, tên/id/nhóm giữ nguyên.
+Lần này THAY module UI cũ, không thay M2 hoặc deploy Render:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/mkc.sgmodule?v=20261207_ui_26
+Tải lại script forceLocketGold.js, giữ M225 và token, khởi động lại Locket.
+Không bật hai bản UI. Thử một ảnh Noel; nếu còn lỗi gửi status/delivery.
+PASS122/122 local; chưa xác minh native đã nạp descriptor hoặc hiện ảnh.
+Nguồn so sánh/giới hạn và rollback: BACKEND.txt. Các mục dưới là lịch sử.
+
+## Backend23 và M2 build25 (07/12/2026, UTC+7)
 
 Đối chiếu mplocket v7.6: POST trả JSON nguyên trạng; GET /ai-filters/ proxy
 binary bytes. Không có source server MP trong thư mục để xác minh native DTO.

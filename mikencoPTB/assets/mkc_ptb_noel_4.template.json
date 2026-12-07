@@ -5,7 +5,7 @@
   "group_name": "Photobooth MKC 📸",
   "status": "backend-four-captures-and-browser-ack-confirmed-native-output-unverified",
   "registration": {
-    "build": "20261206_m0_m1_13",
+    "build": "20261207_ui_26",
     "kind": "remote-catalog-with-native-fallback",
     "ui_placeholder_filter_id": "okay_wig",
     "catalog_definition_emitted": true,
@@ -15,8 +15,8 @@
     "group_field": "sheet_filters",
     "picker_field": "picker_filters",
     "backend_connected": true,
-    "previous_ui_verified_build": "20261206_m0_m1_11",
-    "device_verified": true
+    "previous_ui_verified_build": "20261206_m0_m1_13",
+    "device_verified": false
   },
   "device_observation": {
     "locket_version": null,
@@ -69,7 +69,12 @@
       { "index": 3, "x": 654, "y": 688, "width": 456, "height": 462 }
     ]
   },
-  "production_overlay": null,
+  "production_overlay": {
+    "file": "mkc_ptb_noel_4.overlay.png",
+    "url": "https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/assets/mkc_ptb_noel_4.overlay.png?v=20261207_ui_26",
+    "source": "exact-production-renderer-slot-mask",
+    "native_device_verified": false
+  },
   "unverified": [
     "Visual correctness of the four-photo composite on the user's device",
     "Original image_url value, source origin and download permission",
