@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 const source = fs.readFileSync(path.join(__dirname, '../scripts/ptb_image_metadata.js'), 'utf8');
 const moduleText = fs.readFileSync(path.join(__dirname, '../modules/ptb_reference_debug.module'), 'utf8');
 const url = 'https://tocams.xyz/generateFilteredImage?token=PRIVATE_REFERENCE_KEY';
@@ -33,7 +34,7 @@ test('reference response observation keeps real schema and image classes without
     token: { image_url: 'PRIVATE_TOKEN' }, authorization: { imageUrl: 'PRIVATE_AUTH' },
     PRIVATE_DYNAMIC_KEY: { status: 'PRIVATE_STATUS' }
   } } }) });
-  assert.equal(report.build, '20261207_ref_02');
+  assert.equal(report.build, '20261207_ref_03');
   assert.equal(report.phase, 'response'); assert.equal(report.http_status, 200);
   assert.equal(report.path, '/generateFilteredImage'); assert.equal(report.request_accept, 'any');
   assert.equal(report.root_type, 'object'); assert.equal(report.body_state, 'json_shape_only');
@@ -78,7 +79,7 @@ test('reference module and script stay scoped to the single observed target endp
   assert(scripts[0].includes('type=http-response,'));
   assert(scripts[0].includes('argument=reference-metadata,'));
   assert(scripts[0].includes('max-size=8388608,'));
-  assert(scripts[0].includes('/ptb_image_metadata.js?v=20261207_ref_02'));
+  assert(scripts[0].includes('/ptb_image_metadata.js?v=20261207_ref_03'));
   const regex = new RegExp(/pattern=(.*?),requires-body=/.exec(scripts[0])[1]);
   for (const address of ['https://tocams.xyz/generateFilteredImage', url]) {
     assert(regex.test(address)); assert.equal(run({ address, body: '{}' }).length, 1);
@@ -96,7 +97,7 @@ test('reference module and script stay scoped to the single observed target endp
   assert(!/^\[(?:Rule|URL Rewrite|Header Rewrite)\]/m.test(moduleText));
 });
 
-test('REF02 names only structural numeric fields in the two observed result containers', () => {
+test('reference names only structural scalar fields in the two observed result containers', () => {
   const counters = { remaining_credits: 987654321, dailyLimit: 987654321, nextResetAt: 987654321,
     maxAIRequestsPerDay: 987654321, usage_count: 987654321 };
   const [report] = run({ body: JSON.stringify({
@@ -119,5 +120,37 @@ test('REF02 names only structural numeric fields in the two observed result cont
   assert(report.fields.some(f => f.name === '<other>' && f.type === 'number'));
   assert(report.fields.some(f => f.name === 'result.metadata.<other>' && f.type === 'number'));
   const [strings] = run({ body: JSON.stringify({ result: { remaining_credits: 'PRIVATE_COUNT', dailyLimit: 'PRIVATE_LIMIT' } }) });
-  assert(strings.fields.every(f => f.name !== 'result.remaining_credits' && f.name !== 'result.dailyLimit'));
+  assert(strings.fields.some(f => f.name === 'result.remaining_credits' && f.type === 'string'));
+  assert(strings.fields.some(f => f.name === 'result.dailyLimit' && f.type === 'string'));
+});
+
+test('REF03 recognizes prefixed PTB progress metadata without exposing identifiers or values', () => {
+  const [report] = run({ body: JSON.stringify({ result: {
+    _pb_step: 987654321, __ptb_received: 987654321, photobooth_total: 987654321,
+    data: { _pb_session_id: 'PRIVATE_SESSION', is_photobooth_complete: true, pb_next_index: 987654321,
+      pb_PRIVATE_KEY: 'PRIVATE_VALUE', _pb_step_PRIVATE_ID: 987654321, '_pb_slot_12345678': 987654321 }
+  } }) });
+  for (const name of ['result._pb_step', 'result.__ptb_received', 'result.photobooth_total',
+    'result.data._pb_session_id', 'result.data.is_photobooth_complete', 'result.data.pb_next_index']) {
+    assert(report.fields.some(f => f.name === name), name);
+  }
+  assert(!JSON.stringify(report).includes('987654321'));
+  assert(!JSON.stringify(report).includes('12345678'));
+});
+
+test('unresolved structural key tags match SHA-256 at all supported padding boundaries', () => {
+  const keys = ['abc', 'unresolved_field', ...[54,55,56,63,64].map(size => 'x_'.repeat(32).slice(0, size))];
+  for (const key of keys) {
+    const [report] = run({ body: JSON.stringify({ result: { [key]: 'PRIVATE_VALUE' } }) });
+    const field = report.fields.find(f => f.name === 'result.<other>');
+    assert(field, key);
+    assert.equal(field.name_sha256, crypto.createHash('sha256').update(key).digest('hex'));
+    assert(!JSON.stringify(report).includes(key));
+  }
+  const [report] = run({ body: JSON.stringify({ result: {
+    private_key: 1, SECRET_TOKEN: 1, device_identifier: 1, account_field: 1, other_user_key: 1,
+    ['x'.repeat(80)]: 1, ['a'.repeat(32)]: 1, 'name@example.test': 1,
+    metadata: { unresolved_field: 1 }
+  } }) });
+  assert(report.fields.every(f => f.name_sha256 === undefined));
 });

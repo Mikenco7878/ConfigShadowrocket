@@ -1,5 +1,34 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
+KẾT QUẢ THIẾT BỊ BUILD28 — HTTP THẬT ĐÃ ĐẾN, LỖI NATIVE CÒN
+Người dùng xác nhận vẫn không áp dụng được bộ lọc. Lần này last_return có
+backend_response/http200/observer_seen=true/transport=http_redirect: hook đã thấy
+response thật tại đích. Hai slot đã lưu đều không có GET/HEAD ảnh tại backend.
+Số0 không chứng minh client chưa từng thử tải: lỗi có thể xảy ra trước server.
+Chưa có bằng chứng cụ thể để khẳng định decoder/URL/JPEG hoặc metadata là gốc lỗi.
+Đây là giới hạn đã xác minh, không coi Build28 là fix đã hoàn tất.
+
+REF02 vẫn che3field số của ACK và2field string/boolean ở ảnh4. REF03 bổ sung từ
+vựng PTB/photobooth/step/slot/... và nhận diện tối đa2dấu_ đầu tên. Chỉ tên ghép
+từ từ cố định ở result/result.data được hiện; mọi giá trị vẫn che. Với khóa scalar
+kỹ thuật chưa nhận diện, thêm name_sha256 để đối chiếu ứng viên offline mà không
+in tên nguyên văn. Chỉ key ASCII tối đa64ký tự; bỏ qua dạng key dài/credential/
+account/ID. Không hash giá trị, body, URL, token hay UID. Dấu hash không thay thế
+xác nhận schema/điện thoại; không đoán field để điền vào backend.
+
+CÀI REF03 để lấy đúng một mẫu ACK (chưa cần đổi/deploy backend):
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_reference_debug.module?v=20261207_ref_03
+Tắt MKC UI/M2/M1; bật lại bản PTB đang hoạt động và thay REF02 bằng REF03. Giữ
+HTTPS Decryption/MITM tocams.xyz như probe trước, tải lại script metadata đi kèm.
+Chụp một ảnh bằng bản tham chiếu, gửi riêng một dòng [MKC-PTB-REF] có build ref_03
+khi ảnh xác nhận hiện. Nếu đang dùng tiếp đến ảnh4 thì có thể gửi thêm dòng đó.
+Tắt REF03 sau khi lấy log, hoặc tắt ngay nếu làm bản đang hoạt động phát sinh lỗi.
+Kiểm thử PASS41/41 (reference + M1/UI regression), syntax2/2; SHA-256 được đối chiếu
+Node crypto ở các biên padding54/55/56/63/64byte. REF03 chưa kiểm chứng trên iPhone.
+Evidence: evidence/20261207-build28-native-json-no-image.json.
+
+LỊCH SỬ TRIỂN KHAI BUILD28
+
 HƯỚNG DẪN HIỆN TẠI — UI26 / M2 BUILD28 / BACKEND28
 Đã nhận log REF02 cho ảnh1 và ảnh4. Cả hai đều JSON HTTP200, root=result,
 5alias URL trong result và result.data, status=200 ở cả hai tầng. Metadata phụ

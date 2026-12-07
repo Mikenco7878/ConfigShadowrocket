@@ -1,13 +1,13 @@
-#!name=MKC PTB Reference Metadata (REF02)
-#!desc=Recognize structural numeric metadata names at result/result.data using fixed words only. No values, forwarding or response changes. Disable after collecting successful responses.
-# Build: 20261207_ref_02
-# Updated: 21:54:32 07/12/2026 (UTC+7)
+#!name=MKC PTB Reference Metadata (REF03)
+#!desc=PTB structural names and SHA-256 tags for unresolved scalar keys. No values, forwarding or response changes. Disable after collecting the reference response.
+# Build: 20261207_ref_03
+# Updated: 22:33:29 07/12/2026 (UTC+7)
 
 # Keep the user's existing working module enabled. Disable MKC UI/M2/M1 for this comparison.
 # Only the observed HTTPS endpoint from the supplied reference config is included.
 # 8 MiB also covers a 5 MiB image encoded as base64; larger bodies may bypass this probe.
 [Script]
-mkc_ptb_reference_response = type=http-response,pattern=^https:\/\/tocams\.xyz\/generateFilteredImage(?:\?[^#]*)?$,requires-body=true,max-size=8388608,timeout=10,argument=reference-metadata,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_metadata.js?v=20261207_ref_02
+mkc_ptb_reference_response = type=http-response,pattern=^https:\/\/tocams\.xyz\/generateFilteredImage(?:\?[^#]*)?$,requires-body=true,max-size=8388608,timeout=10,argument=reference-metadata,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_metadata.js?v=20261207_ref_03
 
 [MITM]
 hostname = %APPEND% tocams.xyz

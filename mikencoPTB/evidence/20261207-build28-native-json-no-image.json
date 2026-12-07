@@ -1,0 +1,25 @@
+{
+  "source": "user-supplied-Build28-status-delivery-and-explicit-screen-outcome",
+  "setup_build": "20261207_m0_m1_28",
+  "configuration": "stored",
+  "capture_mode": "photobooth",
+  "response_profile": "legacy",
+  "capture": { "state": "captured", "http_status": 200, "received": 2, "elapsed_ms": 9051 },
+  "native_return": {
+    "state": "backend_response", "http_status": 200,
+    "backend_marker": true, "observer_seen": true,
+    "transport": "http_redirect", "response_protocol": "json", "received": 2
+  },
+  "image_delivery": [
+    { "received": 1, "get_started": 0, "get_completed": 0, "head_started": 0, "head_completed": 0 },
+    { "received": 2, "get_started": 0, "get_completed": 0, "head_started": 0, "head_completed": 0 }
+  ],
+  "device_outcome": "cannot_apply_filter",
+  "native_http_response_hook_observed": true,
+  "image_request_reached_backend": false,
+  "client_never_attempted_image_download_proven": false,
+  "native_decoder_or_url_validation_error_proven": false,
+  "unresolved_reference_fields_preserved_as_unknown": true,
+  "backend_or_bridge_changed": false,
+  "next_probe": "REF03: structural PTB names and bounded SHA-256 key tags; one working-reference ACK response requested."
+}
