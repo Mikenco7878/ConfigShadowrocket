@@ -29,7 +29,7 @@
       var profile = header("x-mkc-ptb-profile");
       var code = header("x-mkc-ptb-error");
       var known = ["UNAUTHORIZED", "RESULT_NOT_FOUND", "SESSION_NOT_FOUND", "SESSIONS_NOT_CONFIGURED", "INVALID_INPUT", "INVALID_JSON", "REQUEST_TOO_LARGE", "METHOD_NOT_ALLOWED", "UNSUPPORTED_MEDIA_TYPE", "INTERNAL_ERROR"];
-      var value = { build: "20261207_m0_m1_24", recorded_at: new Date().toISOString(),
+      var value = { build: "20261207_m0_m1_25", recorded_at: new Date().toISOString(),
         state: marker ? status === 200 ? "backend_response" : "native_error" : "unrecognized_response",
         http_status: status, backend_marker: marker, observer_seen: true,
         received: marker && typeof count === "string" && /^[1-4]$/.test(count) ? Number(count) : null,

@@ -1,6 +1,43 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-HƯỚNG DẪN HIỆN TẠI — backend23 / M2 build24 — 07/12/2026 (UTC+7)
+HƯỚNG DẪN HIỆN TẠI — backend23 / M2 build25 — 07/12/2026 (UTC+7)
+
+ÁP DỤNG LUỒNG MP LOCKET
+Đã đọc mplocket/locketmphong.sgmodule và locketmphong.js v7.6. Nhánh POST
+6930–7014 chuyển body tới server rồi trả nguyên JSON HTTP200, không trích
+output_url hoặc tự ghép ảnh trong JS. Nhánh GET6892–6923 lấy ảnh /ai-filters/
+bằng $httpClient.get binary-mode=true và trả nguyên data qua response.body.
+Đã chạy chính file MP trong VM với HTTP client giả: body JSON và binary đều
+giữ nguyên identity. Không gọi server bên ngoài hoặc dùng token/ảnh thật.
+Thư mục không có source server; không suy ra được schema success/ACK thực
+của server MP chỉ từ script này. Không coi đây là bằng chứng iPhone đã chạy.
+
+Build25 áp dụng phần còn thiếu: same-origin binary image relay. Sau khi MKC
+capture/render và JSON được xác minh, URL ảnh trong envelope được ánh xạ sang
+https://api.locketcamera.com/ai-filters/<ticket>.png. Cache private giữ tối đa
+16 ticket đã được backend chấp nhận, cùng TTL tối đa15phút. Script mới
+ptb_image_download.js chỉ bắt đúng đường này và ticket trong cache, GET PNG
+thật từ backend MKC bằng binary-mode rồi trả nguyên bytes, MIME image/png.
+Không chuyển header Authorization/Cookie gốc sang backend; bản thân URL
+ticket đã cấp quyền đọc ảnh tạm. Rule giữ scope hẹp, không route toàn bộ API.
+Không đổi renderer, schema/profile hoặc backend. Đây là cách giao ảnh theo
+cơ chế MP, chưa chứng minh URL shape này giải quyết decoder native của Locket.
+
+Không cần deploy Render. Cập nhật M2 và tải lại đủ BỐN script:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_25
+Mở trang setup, chọn lại "Ghép Photobooth" nếu đang bật đối chứng; giữ token
+và profile, bấm Lưu. Giữ UI13, HTTPS Decryption/MITM như trước. Chụp một ảnh
+Noel rồi xem /status: last_image=served nghĩa relay đã có byte PNG để trả;
+null nghĩa chưa quan sát request vào relay. Chưa đồng nghĩa UI hiện ảnh.
+Nếu vẫn lỗi, gửi /status và /delivery trước khi mở /preview.
+Ảnh ghép thứ4 cũng qua cùng relay. Tải lại ảnh không gọi API capture/tăng ô.
+Rollback: tắt M2 hoặc dùng bản trước; private profile native_image_proxy=false
+có thể giữ đường URL Render cũ. Log chỉ có metadata cố định, không có ticket,
+URL ảnh hoặc token.
+PASS121/121 Node; thêm kiểm thử byte identity, TTL, scope, lỗi ảnh/HTTP và
+HTTP loopback bốn ảnh qua cả request bridge + binary relay. iPhone chưa xác nhận.
+
+LỊCH SỬ — backend23 / M2 build24 — 07/12/2026 (UTC+7)
 
 Build23 trên thiết bị: native_accept=any, native_filter_type=normal,
 result_ready/HTTP200, received2. GET/HEAD bằng0 ở cả hai ô. Backend chưa thấy

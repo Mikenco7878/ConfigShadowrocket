@@ -354,7 +354,7 @@ function relayMock(callback, index, result) {
 
 test('production uses the SDK to relay exact backend JSON for both profiles and native endpoints', async () => {
   for (const selected of ['legacy', 'minimal']) for (const endpoint of ['generateFilteredImage', 'applyFilter']) {
-    const config = { ...profile, backend_origin: own, response_profile: selected };
+    const config = { ...profile, backend_origin: own, response_profile: selected, native_image_proxy: false };
     const input = request(); input.url = 'https://api.locketcamera.com/' + endpoint;
     const text = JSON.stringify(nativeEnvelope(own + '/v1/photobooth/images/' + ticket + '.png', selected), null, 2);
     const result = execute({ config, input, post: (options, callback, index) => relayMock(callback, index,
@@ -491,20 +491,32 @@ test('real backend relays JSON/SSE and records simulated image delivery independ
       const beforeDownload = await readProgress();
       assert.equal(beforeDownload.image_delivery[index].get_started, 0);
       // This is an independent simulated downloader, not an actual Locket device.
-      const download = await fetch(local + new URL(last.result.data.output_url).pathname, { headers: { 'User-Agent': 'Locket/SYNTHETIC_TEST' } });
-      assert.equal(download.status, 200); assert.equal(download.headers.get('content-type'), 'image/png');
-      lastImage = Buffer.from(await download.arrayBuffer());
+      assert.equal(new URL(last.result.data.output_url).origin, 'https://api.locketcamera.com');
+      const download = await new Promise(resolve => {
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../scripts/ptb_image_download.js'), 'utf8'), {
+          $request: { url: last.result.data.output_url, method: 'GET', headers: { Authorization: 'PRIVATE_NATIVE', Cookie: 'PRIVATE_COOKIE' } },
+          $persistentStore: { read: k => values.get(k), write: (v,k) => { values.set(k,v); return true; } },
+          $httpClient: { get: (options, cb) => {
+            assert.equal(options['binary-mode'], true);
+            assert.deepEqual(Object.keys(options.headers), ['Accept']);
+            fetch(local + new URL(options.url).pathname, { headers: options.headers })
+              .then(async r => cb(null, { status: r.status }, await r.arrayBuffer())).catch(cb);
+          } }, console: { log() {} }, $done: resolve
+        });
+      });
+      assert.equal(download.response.status, 200);
+      lastImage = Buffer.from(download.response.body);
       assert.equal((await sharp(lastImage).metadata()).width, 1254);
       const afterDownload = await readProgress();
       assert.equal(afterDownload.image_delivery[index].get_completed, 1);
-      assert.equal(afterDownload.image_delivery[index].last_client, 'locket');
+      assert.equal(afterDownload.image_delivery[index].last_client, 'other');
     }
     assert.equal(posts.filter(call => call.url.endsWith('/photos')).length, 4);
     assert.equal(posts.filter(call => call.url.endsWith('/sessions')).length, 1);
     assert.equal(posts.filter(call => call.url.endsWith('/generateFilteredImage')).length, 4);
     const locator = posts.at(-1);
     const replay = await fetch(local + '/generateFilteredImage', { method: 'POST', headers: locator.headers, body: locator.body });
-    assert.deepEqual(await replay.json(), last);
+    assert.equal((await replay.json()).result.data.output_url, own + '/v1/photobooth/images/' + JSON.parse(locator.body).ticket + '.png');
     const session = JSON.parse(values.get(sessionKey));
     const progress = await (await fetch(local + '/v1/photobooth/sessions/' + session.session_id, {
       headers: { Authorization: 'Bearer ' + config.backend_token } })).json();

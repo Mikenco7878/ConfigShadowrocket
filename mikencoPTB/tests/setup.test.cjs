@@ -27,7 +27,7 @@ function run(request, values = new Map(), storage = true, options = {}) {
     assert(log.startsWith('[MKC-PTB-SETUP] '));
     const label = JSON.parse(log.slice('[MKC-PTB-SETUP] '.length));
     assert.deepEqual(Object.keys(label).sort(), ['build', 'state']);
-    assert.equal(label.build, '20261207_m0_m1_24');
+    assert.equal(label.build, '20261207_m0_m1_25');
     assert(/^[A-Z_]+$|^(?:page_ready|saved)$/.test(label.state));
     assert(!log.includes(secret));
     assert(!log.includes('PRIVATE_EXCEPTION'));
@@ -114,7 +114,7 @@ test('status is read-only and exposes only allowlisted metadata from private sto
   const before = [...values];
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
   const status = JSON.parse(response.body);
-  assert.equal(status.setup_build, '20261207_m0_m1_24');
+  assert.equal(status.setup_build, '20261207_m0_m1_25');
   assert.equal(status.configuration, 'stored');
   assert.equal(status.last_capture.state, 'backend_transport_error');
   assert.equal(status.last_capture.build, 'unknown');
@@ -510,7 +510,7 @@ test('delivery rejects old servers, malformed counts and expired receipts instea
 test('status only exposes fixed request negotiation enums and response protocol labels', () => {
   const values = new Map(); open(values); save(values);
   for (const unsafe of [false, true]) {
-    values.set('MKC_PTB_LAST_BRIDGE_V1', JSON.stringify({ build: '20261207_m0_m1_24', state: 'captured',
+    values.set('MKC_PTB_LAST_BRIDGE_V1', JSON.stringify({ build: '20261207_m0_m1_25', state: 'captured',
       native_accept: unsafe ? secret : 'event_stream', native_filter_type: unsafe ? secret : 'cutout' }));
     values.set('MKC_PTB_LAST_RETURN_V1', JSON.stringify({ state: 'result_ready', response_protocol: unsafe ? secret : 'sse' }));
     const response = run({ url: origin + '/status', method: 'GET' }, values).response;

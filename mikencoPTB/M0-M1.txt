@@ -1,6 +1,20 @@
 Photobooth MKC — M0 + M1
 
-## Hướng dẫn hiện tại — backend23 và M2 build24 (07/12/2026, UTC+7)
+## Hướng dẫn hiện tại — backend23 và M2 build25 (07/12/2026, UTC+7)
+
+Đối chiếu mplocket v7.6: POST trả JSON nguyên trạng; GET /ai-filters/ proxy
+binary bytes. Không có source server MP trong thư mục để xác minh native DTO.
+M2 nay ánh xạ URL kết quả đã nhận sang /ai-filters/<ticket>.png trên host API
+Locket, rồi handler mới đọc PNG thật từ MKC và trả binary. Chỉ ticket private
+đã nhận, TTL15phút/max16, không gửi native auth/cookie. Backend23 giữ nguyên.
+Không deploy Render; cập nhật M2 và tải đủ4script:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_25
+Setup chọn Ghép Photobooth nếu đang đối chứng, giữ token/profile. Chụp một
+ảnh; gửi /status và /delivery nếu còn lỗi. last_image=served là bytes đã có
+để relay, không phải chứng minh UI. PASS121/121 Node; chưa xác nhận iPhone.
+Xem BACKEND.txt. Các mục dưới là lịch sử.
+
+## Backend23 và M2 build24 (07/12/2026, UTC+7)
 
 Request thiết bị không ưu tiên SSE: any/normal, result_ready200, nhưng hai ô
 đều GET/HEAD0. Chưa biết response có đến app hoặc URL đầu ra được chấp nhận.

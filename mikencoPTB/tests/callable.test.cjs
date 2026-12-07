@@ -48,7 +48,7 @@ function envelopeFor(profile) {
 function run({ accept, profile = 'legacy', filterType = 'normal', includeFilterType = true, headers = {}, received = 1 } = {}) {
   const config = { enabled: true, backend_origin: own, backend_token: 'synthetic_protocol_test_key_'.repeat(2),
     filter_path: ['data', 'filter_id'], image_path: ['data', 'image_url'], allow_image_url: true,
-    response_profile: profile, response_template: { result: { data: { output_url: '$MKC_PREVIEW_URL' } } } };
+    native_image_proxy: false, response_profile: profile, response_template: { result: { data: { output_url: '$MKC_PREVIEW_URL' } } } };
   const values = new Map([[configKey, JSON.stringify(config)]]);
   const calls = [], outputs = [], logs = [];
   const envelope = envelopeFor(profile);
@@ -89,6 +89,7 @@ function run({ accept, profile = 'legacy', filterType = 'normal', includeFilterT
   assert.equal(outputs.length, 1);
   assert.equal(calls.length, 3);
   assert.equal(outputs[0].response.status, 200);
+  assert.equal(outputs[0].response.headers['Access-Control-Allow-Origin'], '*');
   return { response: outputs[0].response, envelope, backendText, logs,
     capture: JSON.parse(values.get(captureKey)), returned: JSON.parse(values.get(resultKey)) };
 }

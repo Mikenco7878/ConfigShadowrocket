@@ -17,7 +17,7 @@
     $done(value);
   }
   function record(state, received) {
-    var value = { build: "20261207_m0_m1_24", state: state, recorded_at: new Date().toISOString(),
+    var value = { build: "20261207_m0_m1_25", state: state, recorded_at: new Date().toISOString(),
       native_accept: nativeAccept, native_filter_type: nativeFilterType,
       received: typeof received === "number" ? received : null,
       backend_http_status: backendStatus, backend_error_code: backendCode,
@@ -103,6 +103,7 @@
     var streaming = nativeAccept === "event_stream";
     return { response: { status: 200, headers: {
       "Content-Type": streaming ? "text/event-stream; charset=utf-8" : "application/json; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
       "Cache-Control": "no-store"
     }, body: streaming ? "data: " + JSON.stringify(envelope || JSON.parse(text)) + "\n\n" : text } };
   }
@@ -150,7 +151,7 @@
     var profile = config.response_profile === "minimal" ? "minimal" : "legacy";
     var began = Date.now(), status = null, marker = false, code = null, kind = null, transport = null;
     function saveReturn(state) {
-      var value = { build: "20261207_m0_m1_24", state: state, recorded_at: new Date().toISOString(),
+      var value = { build: "20261207_m0_m1_25", state: state, recorded_at: new Date().toISOString(),
         response_protocol: nativeAccept === "event_stream" ? "sse" : "json",
         transport: "http_client", profile: profile, received: receipt.received, http_status: status,
         backend_marker: marker, observer_seen: false, error_code: code,
@@ -212,9 +213,32 @@
             : exactKeys(result, aliases.concat(["status", "data"])) && result.status === 200 &&
               aliases.every(function (key) { return result[key] === receipt.preview_url; }) && urlsMatch(result.data, aliases));
           if (!valid) return reject("result_invalid");
+          if (config.native_image_proxy !== false) {
+            // Same-origin binary delivery, following mplocket's /ai-filters GET branch.
+            // Only accepted MKC tickets are routable; original app credentials stay local.
+            var routes;
+            try {
+              var rawRoutes = $persistentStore.read("MKC_PTB_IMAGE_ROUTES_V1");
+              routes = typeof rawRoutes === "string" && rawRoutes.length <= 8192 ? JSON.parse(rawRoutes) : [];
+            } catch (ignored) { routes = []; }
+            if (!Array.isArray(routes)) routes = [];
+            routes = routes.filter(function (route) {
+              return route && /^[A-Za-z0-9_-]{43}$/.test(route.ticket || "") && route.ticket !== locator.ticket &&
+                typeof route.expires_at === "number" && route.expires_at > Date.now();
+            }).slice(-15);
+            routes.push({ ticket: locator.ticket, received: receipt.received,
+              expires_at: Math.min(Date.parse(session.expires_at), Date.now() + 900000) });
+            var routeText = JSON.stringify(routes);
+            $persistentStore.write(routeText, "MKC_PTB_IMAGE_ROUTES_V1");
+            if ($persistentStore.read("MKC_PTB_IMAGE_ROUTES_V1") !== routeText) return reject("result_invalid");
+            try { $persistentStore.write("null", "MKC_PTB_LAST_IMAGE_V1"); } catch (ignored) {}
+            var imageUrl = "https://api.locketcamera.com/ai-filters/" + locator.ticket + ".png";
+            text = JSON.stringify(envelope, function (key, value) { return value === receipt.preview_url ? imageUrl : value; });
+            envelope = JSON.parse(text);
+          }
           saveReturn("result_ready");
-          // Return the actual backend JSON, with only locally constructed HTTP
-          // headers. No cross-host request rewrite or response hook is required.
+          // Return the verified envelope with owned image routing and clean headers.
+          // No cross-host request rewrite or response hook is required.
           finish(nativeResponse(text, envelope));
         } catch (ignored) { reject("result_invalid"); }
       });

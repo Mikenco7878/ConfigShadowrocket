@@ -42,7 +42,7 @@
     "capture_device_verified": true,
     "response_profile_device_verified": false,
     "observed_return_http_status": 200,
-    "next_transport_build": "20261207_m0_m1_24",
+    "next_transport_build": "20261207_m0_m1_25",
     "device_verified": false
   },
   "thumbnail": {
