@@ -1,6 +1,6 @@
 // Shadowrocket M1 probe. No network, storage writes, payload values or traffic changes.
 // Build 15: bounded transport hints, fixed source-host classes and auth presence.
-// REF01: optional observation of the owner's existing reference-backend response.
+// REF02: optional reference response metadata; numeric names use a fixed vocabulary.
 (function () {
   var reference = typeof $argument === "string" && $argument === "reference-metadata";
   var MAX_BYTES = 8388608;
@@ -18,6 +18,24 @@
     "filter_type output_urls image_urls is_gold is_locked requires_gold unlocked out_of_credits ai_credits").split(" ");
   var OPAQUE = /^(?:token|access_token|refresh_token|authorization|cookie|headers|auth|prompt)$/;
   var IMAGE_FIELDS = /^(?:image|imageData|image_data|imageBytes|base64|b64|dataURL|dataUrl|image_url|imageUrl|imageURL|original_image|originalImage|original_image_url|originalImageUrl|input_image|inputImage|input_url|inputUrl|source_url|sourceUrl|photo|photo_url|photoUrl|output_image|outputImage|output_url|outputUrl|output_image_url|outputImageUrl|url|uri|downloadURL)$/;
+  // Only structural metadata words. Never admit arbitrary identifiers or keys
+  // containing digits, punctuation, unknown words, email addresses or object IDs.
+  var NUMBER_WORDS = ("ai api image filter filters photo photos capture captures generation generations " +
+    "request requests credit credits count counts remaining total used usage limit limits daily day days " +
+    "weekly week weeks monthly month months current available max min maximum minimum quota reset resets " +
+    "at time timestamp expires expiration expiry next retry after seconds second minute minutes hour hours " +
+    "created updated today free paid allowance allowances refresh balance spent consumed successful failed " +
+    "ms unix cost token tokens budget number num per generated processed processing elapsed duration width " +
+    "height quality resolution size version code status cooldown resettable lifetime overall granted " +
+    "left usedup usedtoday resetat updatedat createdat user users usagecount resettime").split(" ");
+
+  function referenceNumberName(key) {
+    if (/^[0-2]$/.test(key)) return true;
+    if (!/^[A-Za-z][A-Za-z_]{0,63}$/.test(key)) return false;
+    var words = key.replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+      .replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase().split("_");
+    return words.length <= 6 && words.every(function (word) { return NUMBER_WORDS.indexOf(word) !== -1; });
+  }
 
   function transportOf(value) {
     if (/^data:image\/(?:png|jpeg|webp);base64,/.test(value)) return "image_data_url";
@@ -100,10 +118,12 @@
       if (keys.length > 48) truncated = true;
       keys.slice(0, 48).forEach(function (key) {
         if (fields.length >= 96) { truncated = true; return; }
-        var allowed = FIELD_NAMES.indexOf(key) !== -1;
+        var child = item[key];
+        var numericMetadata = reference && (prefix === "result" || prefix === "result.data") &&
+          typeof child === "number" && referenceNumberName(key);
+        var allowed = FIELD_NAMES.indexOf(key) !== -1 || numericMetadata;
         var path = prefix ? prefix + "." : "";
         path += allowed ? key : "<other>";
-        var child = item[key];
         var field = { name: path, type: child === null ? "null" : Array.isArray(child) ? "array" : typeof child };
         if (allowed && child === "mkc_ptb_noel_4") { templateSeen = true; field.mkc_template_match = true; }
         if (allowed && IMAGE_FIELDS.test(key) && typeof child === "string") {
@@ -141,7 +161,7 @@
       body && typeof body.byteLength === "number" && body.byteLength <= MAX_BYTES ? body.byteLength : null;
     var status = response ? /^(?:HTTP\/\d(?:\.\d)?\s+)?([1-5][0-9]{2})(?:\s|$)/.exec(String(response.statusCode || response.status || "")) : null;
     var summary = {
-      build: reference ? "20261207_ref_01" : "20261206_m0_m1_15",
+      build: reference ? "20261207_ref_02" : "20261206_m0_m1_15",
       phase: response ? "response" : "request",
       path: "/" + match[1],
       request_host_class: reference ? "reference_backend" : request.url.indexOf("https://api.locketcamera.com/") === 0 ? "locket_api" : "locket_cloud_function",

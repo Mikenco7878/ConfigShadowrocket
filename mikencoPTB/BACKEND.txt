@@ -1,5 +1,28 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
+MẪU ACK THÀNH CÔNG ĐẦU TIÊN — REF02
+Người dùng xác nhận log REF01 HTTP200/679byte là lúc Locket hiện ảnh xác nhận1.
+Root chỉ có result. result và result.data đều có5alias URL, status dạng số200
+và3field số bị che tên. URL HTTPS cùng backend tham chiếu, đuôi JPEG, không query.
+Đây là mẫu ACK thành công trên thiết bị; chưa phải mẫu ảnh ghép. Đuôi .jpg không
+chứng minh MIME/byte JPEG vì probe chưa tải hoặc xem body ảnh.
+
+So với M227: thiếu3numeric field ở hai tầng (chưa biết tên/ý nghĩa/giá trị),
+thiếu result.data.status; M227 còn bổ sung alias ở root. Chưa chứng minh field
+nào bắt buộc hoặc là nguyên nhân lỗi, nên chưa deploy backend hay đổi M2 tiếp.
+REF02 chỉ cho phép hiện thêm tên metadata số ở đúng result và result.data nếu
+tên ghép từ từ vựng kỹ thuật cố định (credits/limit/reset/count/...); vẫn che tên
+lạ, UID, key có số/punctuation và không in giá trị số đó. Không giả hạn mức/quyền.
+
+Thay REF01 bằng REF02, tải lại script metadata đi kèm:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_reference_debug.module?v=20261207_ref_02
+Giữ bản PTB đang hoạt động, MKC UI/M2/M1 tắt. Chụp lấy riêng một dòng response
+ảnh1 và một dòng ảnh4; ghi rõ ảnh xác nhận/ghép có hiện. Log phải build ref_02.
+Tắt probe sau khi lấy đủ log; nếu làm bản gốc lỗi thì tắt ngay. Không sửa TLS.
+Evidence: evidence/20261207-reference-ack-shape.json.
+Kiểm thử REF02: PASS39/39 (reference probe và M1/UI regression); cú pháp2/2.
+Chỉ REF01 đã được người dùng chạy và gửi log ACK; REF02 chưa xác minh trên iPhone.
+
 THU RESPONSE CỦA BẢN PTB ĐANG HOẠT ĐỘNG — REF01
 Cấu hình tham chiếu người dùng gửi dùng URL Rewrite 307 từ generateFilteredImage
 trên hai host Locket sang https://tocams.xyz/generateFilteredImage. Không có script

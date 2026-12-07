@@ -1,0 +1,35 @@
+{
+  "source": "user-supplied-REF01-log-and-confirmed-native-ACK-display",
+  "reference_build": "20261207_ref_01",
+  "phase": "response",
+  "method": "POST",
+  "http_status": 200,
+  "content_type": "application/json",
+  "body_bytes": 679,
+  "request_accept": "any",
+  "native_ack_confirmed": true,
+  "native_composite_confirmed_for_this_log": false,
+  "root_keys": ["result"],
+  "result_shape": {
+    "unclassified_numeric_fields": 3,
+    "image_alias_names": ["outputUrl", "output_url", "url", "imageUrl", "image_url"],
+    "status": 200,
+    "data": {
+      "unclassified_numeric_fields": 3,
+      "image_alias_names": ["outputUrl", "output_url", "url", "imageUrl", "image_url"],
+      "status": 200
+    }
+  },
+  "image_url_shape": {
+    "transport": "https_url",
+    "source_class": "reference_backend",
+    "path_class": "other",
+    "extension": "jpeg",
+    "has_query": false
+  },
+  "image_response_mime_or_bytes_verified": false,
+  "unknown_numeric_fields_names_or_values_available": false,
+  "mkc_native_root_cause_confirmed": false,
+  "mkc_runtime_changed": false,
+  "next_probe": "REF02 exposes structural numeric names only, preserving all values and the original response."
+}

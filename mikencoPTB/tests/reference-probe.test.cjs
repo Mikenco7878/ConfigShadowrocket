@@ -33,7 +33,7 @@ test('reference response observation keeps real schema and image classes without
     token: { image_url: 'PRIVATE_TOKEN' }, authorization: { imageUrl: 'PRIVATE_AUTH' },
     PRIVATE_DYNAMIC_KEY: { status: 'PRIVATE_STATUS' }
   } } }) });
-  assert.equal(report.build, '20261207_ref_01');
+  assert.equal(report.build, '20261207_ref_02');
   assert.equal(report.phase, 'response'); assert.equal(report.http_status, 200);
   assert.equal(report.path, '/generateFilteredImage'); assert.equal(report.request_accept, 'any');
   assert.equal(report.root_type, 'object'); assert.equal(report.body_state, 'json_shape_only');
@@ -78,7 +78,7 @@ test('reference module and script stay scoped to the single observed target endp
   assert(scripts[0].includes('type=http-response,'));
   assert(scripts[0].includes('argument=reference-metadata,'));
   assert(scripts[0].includes('max-size=8388608,'));
-  assert(scripts[0].includes('/ptb_image_metadata.js?v=20261207_ref_01'));
+  assert(scripts[0].includes('/ptb_image_metadata.js?v=20261207_ref_02'));
   const regex = new RegExp(/pattern=(.*?),requires-body=/.exec(scripts[0])[1]);
   for (const address of ['https://tocams.xyz/generateFilteredImage', url]) {
     assert(regex.test(address)); assert.equal(run({ address, body: '{}' }).length, 1);
@@ -94,4 +94,30 @@ test('reference module and script stay scoped to the single observed target endp
   assert.equal(run({ argument: 'metadata', body: '{}' }).length, 0);
   assert.equal(/^hostname = (.+)$/m.exec(moduleText)[1].trim(), '%APPEND% tocams.xyz');
   assert(!/^\[(?:Rule|URL Rewrite|Header Rewrite)\]/m.test(moduleText));
+});
+
+test('REF02 names only structural numeric fields in the two observed result containers', () => {
+  const counters = { remaining_credits: 987654321, dailyLimit: 987654321, nextResetAt: 987654321,
+    maxAIRequestsPerDay: 987654321, usage_count: 987654321 };
+  const [report] = run({ body: JSON.stringify({
+    remaining_credits: 987654321,
+    result: { ...counters, data: { ...counters, PRIVATE_DYNAMIC_KEY: 987654321,
+      private_account_identifier: 987654321, account_0123456789: 987654321,
+      'PRIVATE_EMAIL@example.test': 987654321, '1234567890': 987654321,
+      creditCounterFromPRIVATE: 987654321, ...Object.fromEntries([['__proto__', 987654321]]) },
+    metadata: { remaining_credits: 987654321 } }
+  }) });
+  assert(!JSON.stringify(report).includes('987654321'));
+  assert(!JSON.stringify(report).includes('private_account_identifier'));
+  assert(!JSON.stringify(report).includes('account_0123456789'));
+  assert(!JSON.stringify(report).includes('__proto__'));
+  for (const prefix of ['result', 'result.data']) {
+    for (const key of Object.keys(counters)) {
+      assert(report.fields.some(f => f.name === prefix + '.' + key && f.type === 'number'), key);
+    }
+  }
+  assert(report.fields.some(f => f.name === '<other>' && f.type === 'number'));
+  assert(report.fields.some(f => f.name === 'result.metadata.<other>' && f.type === 'number'));
+  const [strings] = run({ body: JSON.stringify({ result: { remaining_credits: 'PRIVATE_COUNT', dailyLimit: 'PRIVATE_LIMIT' } }) });
+  assert(strings.fields.every(f => f.name !== 'result.remaining_credits' && f.name !== 'result.dailyLimit'));
 });
