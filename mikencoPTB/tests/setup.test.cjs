@@ -27,7 +27,7 @@ function run(request, values = new Map(), storage = true, options = {}) {
     assert(log.startsWith('[MKC-PTB-SETUP] '));
     const label = JSON.parse(log.slice('[MKC-PTB-SETUP] '.length));
     assert.deepEqual(Object.keys(label).sort(), ['build', 'state']);
-    assert.equal(label.build, '20261207_m0_m1_23');
+    assert.equal(label.build, '20261207_m0_m1_24');
     assert(/^[A-Z_]+$|^(?:page_ready|saved)$/.test(label.state));
     assert(!log.includes(secret));
     assert(!log.includes('PRIVATE_EXCEPTION'));
@@ -43,12 +43,30 @@ function run(request, values = new Map(), storage = true, options = {}) {
   return done[0];
 }
 function open(values) { return run({ url: origin + '/', method: 'GET' }, values); }
-function save(values, { token = secret, nonce, browserOrigin = origin, profile } = {}, options = {}) {
+function save(values, { token = secret, nonce, browserOrigin = origin, profile, mode } = {}, options = {}) {
   const expected = nonce === undefined ? JSON.parse(values.get(nonceKey)).value : nonce;
   return run({ url: origin + '/save', method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: browserOrigin },
     body: 'nonce=' + encodeURIComponent(expected) + '&token=' + encodeURIComponent(token) +
-      (profile === undefined ? '' : '&profile=' + encodeURIComponent(profile)) }, values, true, options);
+      (profile === undefined ? '' : '&profile=' + encodeURIComponent(profile)) + (mode === undefined ? '' : '&mode=' + encodeURIComponent(mode)) }, values, true, options);
 }
+
+test('source check is explicit, reversible and preserves the current token, profile and session', () => {
+  const values = new Map(); open(values); save(values);
+  previewSession(values); const previous = values.get('MKC_PTB_ACTIVE_SESSION_V1');
+  for (const mode of ['source_check', 'photobooth']) {
+    open(values);
+    const response = save(values, { mode, token: '' }).response;
+    assert.equal(response.status, 200);
+    assert.equal(JSON.parse(response.body).capture_mode, mode);
+    const config = JSON.parse(values.get(configKey));
+    assert.equal(config.diagnostic_source_check, mode === 'source_check');
+    assert.equal(config.backend_token, secret);
+    assert.equal(values.get('MKC_PTB_ACTIVE_SESSION_V1'), previous);
+  }
+  open(values); const previousConfig = values.get(configKey);
+  assert.equal(save(values, { mode: 'PRIVATE_INVALID', token: '' }).response.status, 400);
+  assert.equal(values.get(configKey), previousConfig);
+});
 
 test('local setup saves only owner configuration and never echoes or transmits its token', () => {
   const values = new Map([[configKey, JSON.stringify({ backend_token: secret })]]);
@@ -96,7 +114,7 @@ test('status is read-only and exposes only allowlisted metadata from private sto
   const before = [...values];
   const response = run({ url: origin + '/status', method: 'GET' }, values).response;
   const status = JSON.parse(response.body);
-  assert.equal(status.setup_build, '20261207_m0_m1_23');
+  assert.equal(status.setup_build, '20261207_m0_m1_24');
   assert.equal(status.configuration, 'stored');
   assert.equal(status.last_capture.state, 'backend_transport_error');
   assert.equal(status.last_capture.build, 'unknown');
@@ -492,7 +510,7 @@ test('delivery rejects old servers, malformed counts and expired receipts instea
 test('status only exposes fixed request negotiation enums and response protocol labels', () => {
   const values = new Map(); open(values); save(values);
   for (const unsafe of [false, true]) {
-    values.set('MKC_PTB_LAST_BRIDGE_V1', JSON.stringify({ build: '20261207_m0_m1_23', state: 'captured',
+    values.set('MKC_PTB_LAST_BRIDGE_V1', JSON.stringify({ build: '20261207_m0_m1_24', state: 'captured',
       native_accept: unsafe ? secret : 'event_stream', native_filter_type: unsafe ? secret : 'cutout' }));
     values.set('MKC_PTB_LAST_RETURN_V1', JSON.stringify({ state: 'result_ready', response_protocol: unsafe ? secret : 'sse' }));
     const response = run({ url: origin + '/status', method: 'GET' }, values).response;

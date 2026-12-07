@@ -1,6 +1,40 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-HƯỚNG DẪN HIỆN TẠI — backend23 / M2 build23 — 07/12/2026 (UTC+7)
+HƯỚNG DẪN HIỆN TẠI — backend23 / M2 build24 — 07/12/2026 (UTC+7)
+
+Build23 trên thiết bị: native_accept=any, native_filter_type=normal,
+result_ready/HTTP200, received2. GET/HEAD bằng0 ở cả hai ô. Backend chưa thấy
+request tải ảnh; chưa thể quy lỗi cho decoder PNG hoặc renderer. Cũng chưa
+chứng minh response local đến được Locket nguyên vẹn hay URL Render được app
+chấp nhận. Không tiếp tục đổi framing, đuôi ảnh hoặc thêm alias tùy ý.
+
+Build24 thêm đối chứng opt-in: trả chính data.image_url của request vừa chụp
+qua response_template/profile và JSON/SSE hiện có. Không tải ảnh, không gọi
+backend, không tăng/xóa ô, không giả ACK hoặc frame hoàn thành. URL chỉ được
+trả lại app đã cung cấp nó; không log hoặc lưu URL mới vào storage.
+
+Không cần deploy Render. Cập nhật M2, tải lại3script, mở trang setup gốc:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_24
+http://mkc-ptb-setup.invalid/
+Giữ nguyên profile đang dùng để chỉ thay nguồn URL. Chọn Chế độ chụp:
+"Đối chứng: trả lại ảnh gốc (không ghép)", để token trống khi đã lưu, bấm Lưu.
+Status phải có capture_mode=source_check. Chụp một ảnh Noel rồi chỉ kiểm tra
+preview trong Locket và gửi /status. source_check_ready nghĩa script chuẩn bị
+trả ảnh gốc, KHÔNG phải backend nhận ảnh/PTB hoàn thành.
+
+Nếu ảnh gốc hiện: có bằng chứng cùng schema/wrapper hoạt động với nguồn gốc;
+tập trung URL/source đầu ra của backend. Nếu vẫn lỗi: chưa phân biệt được
+schema/delivery với quy tắc nguồn/bucket của app; cần chứng cứ native, không
+coi đây là bằng chứng duy nhất wrapper sai. Nguồn input không nhất thiết có
+cùng bucket/quyền truy cập như nguồn output native.
+
+Sau đối chứng, chọn lại "Ghép Photobooth", Lưu. Token/profile/phiên được giữ
+khi cùng token; đây cũng là rollback phép thử. Hoặc tắt M2 hoàn toàn.
+Giữ UI13, HTTPS Decryption/MITM và chỉ hai module MKC như trước.
+PASS118/118 Node, cú pháp6/6; iPhone chưa kiểm chứng Build24.
+Evidence: evidence/20261207-json-no-image-get.json.
+
+LỊCH SỬ — backend23 / M2 build23 — 07/12/2026 (UTC+7)
 
 KẾT QUẢ RÀ SOÁT BUILD22
 Người dùng vẫn không thấy ACK hoặc ảnh ghép trong Locket dù capture4/HTTP200

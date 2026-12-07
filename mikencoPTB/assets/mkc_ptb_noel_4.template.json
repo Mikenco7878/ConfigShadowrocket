@@ -31,7 +31,7 @@
     "native_preview_visible": false,
     "native_result_json_read": true,
     "native_image_download_verified": false,
-    "safe_evidence": "../evidence/20261207-result-ready-no-native-image.json"
+    "safe_evidence": "../evidence/20261207-json-no-image-get.json"
   },
   "backend_candidate": {
     "build": "20261207_m0_m1_22",
@@ -42,7 +42,7 @@
     "capture_device_verified": true,
     "response_profile_device_verified": false,
     "observed_return_http_status": 200,
-    "next_transport_build": "20261207_m0_m1_23",
+    "next_transport_build": "20261207_m0_m1_24",
     "device_verified": false
   },
   "thumbnail": {

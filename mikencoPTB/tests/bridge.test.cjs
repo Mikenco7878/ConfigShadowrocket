@@ -41,6 +41,38 @@ function execute({ input = request(), config = profile, values = new Map(), post
   return { calls, results, logs, done, values };
 }
 
+test('opt-in source control returns the original URL without backend calls or changing the frame', async () => {
+  const sourceUrl = 'https://firebasestorage.googleapis.com/v0/b/test/o/PRIVATE_SOURCE?alt=media&token=PRIVATE_TICKET';
+  const previous = JSON.stringify({ session_id: sessionId, received: 2 });
+  const values = new Map([[sessionKey, previous]]);
+  const config = { ...profile, backend_origin: 'https://mkc-photobooth.onrender.com', diagnostic_source_check: true,
+    allow_image_url: true, response_template: { result: { data: { output_url: '$MKC_PREVIEW_URL' } } } };
+  const result = execute({ config, values, input: request(sourceUrl) });
+  await result.done;
+  assert.equal(result.calls.length, 0);
+  assert.equal(result.results.length, 1);
+  assert.equal(result.results[0].response.status, 200);
+  assert.equal(JSON.parse(result.results[0].response.body).result.data.output_url, sourceUrl);
+  assert.equal(values.get(sessionKey), previous);
+  const returned = JSON.parse(values.get(returnKey));
+  assert.equal(returned.state, 'source_check_ready'); assert.equal(returned.received, null);
+  assert.equal(returned.backend_marker, false); assert.equal(returned.transport, 'local_response');
+  assert.equal(JSON.parse(values.get('MKC_PTB_LAST_BRIDGE_V1')).state, 'source_check');
+  assert(!result.logs.join('').includes('PRIVATE'));
+  assert(!JSON.stringify(returned).includes(sourceUrl));
+});
+
+test('source control rejects non-URL inputs and unresolved result placeholders without consuming a slot', async () => {
+  for (const image of ['c3ludGhldGlj', 'https://firebasestorage.googleapis.com/synthetic']) {
+    const result = execute({ config: { ...profile, backend_origin: 'https://mkc-photobooth.onrender.com',
+      diagnostic_source_check: true, allow_image_url: true }, input: request(image) });
+    await result.done;
+    assert.equal(result.calls.length, 0);
+    assert.equal(result.results[0].response.status, 503);
+    assert(!result.values.has(sessionKey));
+  }
+});
+
 test('unconfigured bridge and other filters pass through without network or persistence', async () => {
   for (const options of [{ config: null }, { config: '{PRIVATE_BAD_CONFIG' }, { input: request(undefined, 'okay_wig') },
     { input: { ...request(), body: '{PRIVATE_BAD_JSON' } },

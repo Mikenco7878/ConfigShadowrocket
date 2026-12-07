@@ -1,6 +1,17 @@
 Photobooth MKC — M0 + M1
 
-## Hướng dẫn hiện tại — backend23 và M2 build23 (07/12/2026, UTC+7)
+## Hướng dẫn hiện tại — backend23 và M2 build24 (07/12/2026, UTC+7)
+
+Request thiết bị không ưu tiên SSE: any/normal, result_ready200, nhưng hai ô
+đều GET/HEAD0. Chưa biết response có đến app hoặc URL đầu ra được chấp nhận.
+Build24 thêm phép đối chứng trả ảnh gốc opt-in, giữ nguyên schema/profile,
+không gọi backend hoặc tăng ô. Chưa tuyên bố sửa xong native preview.
+Không deploy Render. Cập nhật M2 rồi xem BACKEND.txt để bật mode source_check:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_24
+Sau một lần thử, chọn lại Ghép Photobooth trên setup. PASS118/118, cú pháp6/6;
+chưa test iPhone. Bên dưới là lịch sử.
+
+## Backend23 và M2 build23 (07/12/2026, UTC+7)
 
 Build22 vẫn lỗi ACK và composite dù result_ready; profile minimal cũng lỗi,
 chỉ hai module MKC được bật. Không còn coi result_ready là bằng chứng app đã

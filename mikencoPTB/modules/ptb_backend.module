@@ -1,7 +1,7 @@
 #!name=MKC PTB Backend Bridge (M2)
-#!desc=Build 23. Updated: 06:24:28 07/12/2026 (UTC+7). Honor native JSON/SSE response protocol; backend23 adds private image delivery checks. Device verification pending.
-# Build: 20261207_m0_m1_23
-# Updated: 06:24:28 07/12/2026 (UTC+7)
+#!desc=Build 24. Opt-in original-photo response control; no PTB slot consumed. Backend23 unchanged. Native compatibility unverified.
+# Build: 20261207_m0_m1_24
+# Updated: 20:03:10 07/12/2026 (UTC+7)
 
 # Keep mkc.sgmodule enabled for the catalog. Other filters pass through.
 # Disable other modules rewriting generateFilteredImage while testing this bridge.
@@ -9,10 +9,10 @@
 # Session creation 10s; capture 35s; result 6s with 8s watchdog; whole flow bounded at 55s.
 [Script]
 # Virtual local setup page; form data is handled by this script, never forwarded.
-mkc_ptb_setup = type=http-request,pattern=^http:\/\/mkc-ptb-setup\.invalid(?:\/(?:save|preview|delivery|favicon\.ico|status(?:\?code=[A-Z_]+)?)?)?$,requires-body=true,max-size=8192,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_backend_setup.js?v=20261207_m0_m1_23
-mkc_ptb_backend = type=http-request,pattern=^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$,requires-body=true,max-size=8388608,timeout=60,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_bridge.js?v=20261207_m0_m1_23
+mkc_ptb_setup = type=http-request,pattern=^http:\/\/mkc-ptb-setup\.invalid(?:\/(?:save|preview|delivery|favicon\.ico|status(?:\?code=[A-Z_]+)?)?)?$,requires-body=true,max-size=8192,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_backend_setup.js?v=20261207_m0_m1_24
+mkc_ptb_backend = type=http-request,pattern=^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net)\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$,requires-body=true,max-size=8388608,timeout=60,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_image_bridge.js?v=20261207_m0_m1_24
 # Optional diagnostics: does not read or modify the response body.
-mkc_ptb_native_return = type=http-response,pattern=^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net|mkc-photobooth\.onrender\.com)(?::443)?\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$,requires-body=false,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_native_return.js?v=20261207_m0_m1_23
+mkc_ptb_native_return = type=http-response,pattern=^https:\/\/(?:api\.locketcamera\.com|us-central1-locket-4252a\.cloudfunctions\.net|mkc-photobooth\.onrender\.com)(?::443)?\/(?:generateFilteredImage|applyFilter)(?:\?[^#]*)?$,requires-body=false,timeout=10,script-path=https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/scripts/ptb_native_return.js?v=20261207_m0_m1_24
 
 [Rule]
 DOMAIN,mkc-ptb-setup.invalid,DIRECT

@@ -536,8 +536,8 @@ test('module regexes match only intended hosts/paths; attributes and local scrip
         assert(line.includes('max-size=8192'));
         assert(!regex.test('http://mkc-ptb-setup.invalid/preview?url=SECRET'));
         assert(!regex.test('http://mkc-ptb-setup.invalid/delivery?url=SECRET'));
-        assert(scriptUrl.endsWith('ptb_backend_setup.js?v=20261207_m0_m1_23'));
-        assert(text.includes('# Build: 20261207_m0_m1_23'));
+        assert(scriptUrl.endsWith('ptb_backend_setup.js?v=20261207_m0_m1_24'));
+        assert(text.includes('# Build: 20261207_m0_m1_24'));
         assert(text.includes('mkc-ptb-setup.invalid = 198.18.0.1'));
       }
     }

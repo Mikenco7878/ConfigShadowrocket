@@ -1,0 +1,20 @@
+{
+  "source": "user-supplied-status-and-authenticated-delivery-report",
+  "recorded_at": "2026-12-07T12:57:55.584Z",
+  "observed_build": "20261207_m0_m1_23",
+  "profile": "legacy",
+  "native_accept": "any",
+  "native_filter_type": "normal",
+  "capture_status": 200,
+  "return_status": 200,
+  "return_state": "result_ready",
+  "response_protocol": "json",
+  "received": 2,
+  "all_two_slots_get_and_head_counts": 0,
+  "native_image_display_verified": false,
+  "candidate_build": "20261207_m0_m1_24",
+  "candidate_purpose": "opt-in-original-photo-response-control",
+  "candidate_device_verified": false,
+  "backend_runtime_changed": false,
+  "tests_passed": 118
+}

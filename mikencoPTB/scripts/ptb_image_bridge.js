@@ -17,7 +17,7 @@
     $done(value);
   }
   function record(state, received) {
-    var value = { build: "20261207_m0_m1_23", state: state, recorded_at: new Date().toISOString(),
+    var value = { build: "20261207_m0_m1_24", state: state, recorded_at: new Date().toISOString(),
       native_accept: nativeAccept, native_filter_type: nativeFilterType,
       received: typeof received === "number" ? received : null,
       backend_http_status: backendStatus, backend_error_code: backendCode,
@@ -150,7 +150,7 @@
     var profile = config.response_profile === "minimal" ? "minimal" : "legacy";
     var began = Date.now(), status = null, marker = false, code = null, kind = null, transport = null;
     function saveReturn(state) {
-      var value = { build: "20261207_m0_m1_23", state: state, recorded_at: new Date().toISOString(),
+      var value = { build: "20261207_m0_m1_24", state: state, recorded_at: new Date().toISOString(),
         response_protocol: nativeAccept === "event_stream" ? "sse" : "json",
         transport: "http_client", profile: profile, received: receipt.received, http_status: status,
         backend_marker: marker, observer_seen: false, error_code: code,
@@ -273,6 +273,19 @@
     } else {
       if (image.length > 7 * 1024 * 1024 || !/^(?:data:image\/(?:png|jpeg|webp);base64,)?[A-Za-z0-9+/]+={0,2}$/.test(image)) return fail("unsupported_image_transport");
       payload = { image: image };
+    }
+    if (config.diagnostic_source_check === true) {
+      // Explicit control: echo the app's own photo; do not consume a PTB slot.
+      if (!payload.image_url || config.backend_origin !== "https://mkc-photobooth.onrender.com") return fail("unsupported_image_transport");
+      var sourceText = JSON.stringify(config.response_template, function (key, value) {
+        return value === "$MKC_PREVIEW_URL" ? payload.image_url : value;
+      });
+      if (sourceText.indexOf("$MKC_") !== -1) return fail("configuration_or_input_error");
+      label("source_check");
+      try { $persistentStore.write(JSON.stringify({ state: "source_check_ready", profile: config.response_profile === "minimal" ? "minimal" : "legacy",
+        recorded_at: new Date().toISOString(), transport: "local_response", response_protocol: nativeAccept === "event_stream" ? "sse" : "json",
+        backend_marker: false, observer_seen: false, received: null, http_status: null }), "MKC_PTB_LAST_RETURN_V1"); } catch (ignored) {}
+      return finish(nativeResponse(sourceText));
     }
     if (config.capture_id_path) {
       var captureId = at(nativeBody, config.capture_id_path);
