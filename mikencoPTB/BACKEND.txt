@@ -34,7 +34,9 @@ hoặc activate. Group/item hiện không chứng minh descriptor mới đã đ�
 PASS122/122 Node, kiểm tra syntax các source/test liên quan. Có test toàn bộ
 pixel alpha và decoration, đối chiếu descriptor, sinh asset reproducible và
 regression bridge/backend hiện tại. Chưa có xác nhận iPhone cho UI26.
-Rollback UI: import lại module ở commit bca6fe0 (UI13), hoặc tắt module UI26.
+Rollback UI: tắt module UI26. Muốn dùng lại UI13 thì pin cả script
+forceLocketGold.js tới commit bca6fe0; import module cũ nhưng script vẫn trỏ
+branch hiện tại không đảm bảo khôi phục code catalog cũ.
 M225/backend23 không đổi. Không commit/copy file tham khảo MP untracked.
 
 LỊCH SỬ — backend23 / M2 build25 — 07/12/2026 (UTC+7)
