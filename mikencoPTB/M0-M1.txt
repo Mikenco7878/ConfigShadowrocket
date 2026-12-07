@@ -1,6 +1,18 @@
 Photobooth MKC — M0 + M1
 
-## Hướng dẫn hiện tại — UI26, backend23 và M225 (07/12/2026, UTC+7)
+## Hướng dẫn hiện tại — UI26, backend23 và M227 (07/12/2026, UTC+7)
+
+Source_check cũng lỗi trên thiết bị. Đã đọc phản hồi HTTP GET công khai của
+MP, không gửi ảnh/auth/UID: root có 5 alias URL và status200; URL đều rỗng
+nên đây KHÔNG phải native success sample. MKC thiếu các alias root đó.
+M227 bổ sung root aliases/status từ URL ảnh thật đã xác minh cho JSON legacy;
+giữ result.data và minimal/SSE, không copy Gold/unlock/credits flags.
+Giữ UI26, không deploy Render; thay M2 và tải4script:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_27
+Mở setup mới, giữ legacy/token, chọn Ghép Photobooth, Lưu rồi thử một ảnh.
+PASS123/123 Node, chưa xác minh iPhone. BACKEND.txt ghi nguồn và giới hạn.
+
+## UI26, backend23 và M225 (07/12/2026, UTC+7)
 
 Sửa descriptor UI13 sau đối chiếu item pb_cortis_4cut thật của mplocket:
 filterType normal, overlay true, đủ hai overlay URL. Dùng PNG alpha mới từ

@@ -1,0 +1,19 @@
+{
+  "source": "public-http-reference-response-shape-only",
+  "reference_host_from": "mplocket/locketmphong.js",
+  "request_method": "GET",
+  "request_path": "/generateFilteredImage",
+  "request_had_photo_uid_or_credentials": false,
+  "http_status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "image_alias_locations": ["root", "result", "result.data"],
+  "image_alias_names": ["outputUrl", "output_url", "url", "imageUrl", "image_url"],
+  "root_status": 200,
+  "observed_urls_were_empty": true,
+  "reference_native_success_verified": false,
+  "account_entitlement_fields_copied": false,
+  "candidate_build": "20261207_m0_m1_27",
+  "candidate_native_success_verified": false,
+  "backend_changed": false,
+  "tests_passed": 123
+}

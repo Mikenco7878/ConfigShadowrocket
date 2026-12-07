@@ -364,7 +364,14 @@ test('production uses the SDK to relay exact backend JSON for both profiles and 
     assert.equal(result.calls.length, 3);
     assert.equal(output.url, undefined);
     assert.equal(output.response.status, 200);
-    assert.equal(output.response.body, text);
+    if (selected === 'minimal') assert.equal(output.response.body, text);
+    else {
+      const wire = JSON.parse(output.response.body);
+      assert.deepEqual(wire.result, JSON.parse(text).result);
+      assert.equal(wire.output_url, wire.result.data.output_url);
+      assert.equal(wire.status, 200);
+      assert.equal(wire.is_gold, undefined);
+    }
     assert.equal(call.url, own + '/generateFilteredImage');
     assert.equal(call.timeout, 6);
     assert.deepEqual(JSON.parse(call.body), { session_id: sessionId, received: 1, ticket, profile: selected });

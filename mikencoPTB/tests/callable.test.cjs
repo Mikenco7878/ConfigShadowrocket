@@ -134,7 +134,7 @@ test('ordinary JSON, wildcard, missing Accept and explicitly excluded SSE preser
     ['application/json,text/event-stream', 'json'], ['text/event-stream;q=PRIVATE', 'other'],
     ['text/event-stream;q=0;q=1', 'other']
   ]) {
-    const result = run({ accept });
+    const result = run({ accept, profile: 'minimal' });
     assert.equal(result.response.headers['Content-Type'], 'application/json; charset=utf-8');
     assert.equal(result.response.body, result.backendText);
     assert.deepEqual(JSON.parse(result.response.body), result.envelope);
@@ -168,5 +168,26 @@ test('native request telemetry is limited to fixed Accept and filter type classi
       const metadata = JSON.stringify([result.capture, result.returned, result.logs]);
       for (const secret of ['PRIVATE_', preview, session, ticket]) assert(!metadata.includes(secret));
     }
+  }
+});
+
+test('legacy JSON exposes the MP root image fields without inventing account entitlement fields', () => {
+  // Public MP GET /generateFilteredImage has these root URL fields, but its empty
+  // URLs are not a successful native-image fixture. Our URL must be a real receipt.
+  function rootImage(body) {
+    const value = JSON.parse(body);
+    assert.equal(typeof value.output_url, 'string');
+    assert(value.output_url.length > 0);
+    return value.output_url;
+  }
+  for (const received of [1, 4]) {
+    const result = run({ accept: '*/*', profile: 'legacy', received });
+    assert.throws(() => rootImage(result.backendText));
+    assert.equal(rootImage(result.response.body), preview);
+    const wire = JSON.parse(result.response.body);
+    for (const key of ['outputUrl','output_url','imageUrl','image_url','url']) assert.equal(wire[key], preview);
+    assert.equal(wire.status, 200);
+    assert.deepEqual(wire.result, result.envelope.result);
+    for (const key of ['is_gold','unlocked','is_locked','ai_credits']) assert.equal(wire[key], undefined);
   }
 });

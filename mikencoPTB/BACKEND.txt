@@ -1,6 +1,34 @@
 NOEL 4 ẢNH — BACKEND VÀ CẦU NỐI M2
 
-HƯỚNG DẪN HIỆN TẠI — UI26 / M2 build25 / backend23 — 07/12/2026 (UTC+7)
+HƯỚNG DẪN HIỆN TẠI — UI26 / M2 build27 / backend23 — 07/12/2026 (UTC+7)
+
+ĐỐI CHIẾU PHẢN HỒI HTTP THẬT CỦA MP
+Người dùng báo source_check cũng lỗi, nên không quy lỗi riêng cho PNG ghép
+hoặc Render. Agent đọc GET /openapi.json và /test-filter công khai trên host
+được khai trong mplocket; OpenAPI không có response DTO cụ thể. Sau đó đọc
+GET /generateFilteredImage không gửi ảnh, body, UID hoặc credential.
+HTTP200 JSON có 5 alias URL ở root và result và result.data, root status200.
+Các URL đều RỖNG vì request không có ảnh. Đây là cấu trúc phản hồi quan sát
+được, KHÔNG phải mẫu native success; không dùng nó để giả ảnh đã xử lý.
+
+Payload MKC legacy trước đây thiếu 5 alias URL và status ở root. M227 bổ sung
+những field này cho JSON legacy trên đúng backend MKC, từ URL thật vừa kiểm
+chứng trong receipt. Giữ result/data nguyên vẹn. Không sao chép các cờ Gold,
+unlock hoặc credits từ phản hồi MP. Minimal/SSE và backend23 giữ nguyên.
+Source_check dùng cùng adapter; không gọi backend hoặc tăng ô như trước.
+Không khẳng định root fields là nguyên nhân native đã được xác nhận.
+
+Không deploy Render. Cập nhật M2, tải lại đủ4script:
+https://raw.githubusercontent.com/Mikenco7878/ConfigShadowrocket/refs/heads/feat/mikenco-ptb-mvp/mikencoPTB/modules/ptb_backend.module?v=20261207_m0_m1_27
+Giữ UI26. Mở mới setup, giữ legacy/token, chọn Ghép Photobooth và Lưu một lần
+để thoát source_check. Token có thể để trống nếu đã lưu. Thử một ảnh Noel,
+đọc /status và /delivery trước khi /preview. last_image=served chỉ là relay
+đã chuẩn bị byte ảnh; chưa chứng minh Locket hiển thị. Nếu lỗi vẫn còn thì
+cần response/decoder native thực, không tiếp tục coi test Node là chứng cứ UI.
+PASS123/123 Node; native iPhone chưa kiểm chứng M227.
+Rollback: tắt M2. Evidence: evidence/20261207-mp-public-wire-shape.json.
+
+LỊCH SỬ — UI26 / M2 build25 / backend23 — 07/12/2026 (UTC+7)
 
 RÀ SOÁT LẠI MP VÀ REMOTE/DECODED
 MP không chứa thuật toán ghép hay schema response do server sinh. Nó relay

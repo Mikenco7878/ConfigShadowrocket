@@ -17,7 +17,7 @@
     $done(value);
   }
   function record(state, received) {
-    var value = { build: "20261207_m0_m1_25", state: state, recorded_at: new Date().toISOString(),
+    var value = { build: "20261207_m0_m1_27", state: state, recorded_at: new Date().toISOString(),
       native_accept: nativeAccept, native_filter_type: nativeFilterType,
       received: typeof received === "number" ? received : null,
       backend_http_status: backendStatus, backend_error_code: backendCode,
@@ -101,6 +101,17 @@
     // Firebase iOS .stream() requires data: SSE framing, even for one final result.
     // Source: firebase-ios-sdk/FunctionsStreamTests.swift testStream_nonSSEBody_throwsDataLoss.
     var streaming = nativeAccept === "event_stream";
+    // MP's public wire response also exposes image aliases/status at the root.
+    // Apply only to MKC legacy JSON using a real URL; never copy entitlement flags.
+    if (!streaming && config.backend_origin === "https://mkc-photobooth.onrender.com" && config.response_profile !== "minimal") {
+      var object = envelope || JSON.parse(text);
+      var output = object && object.result && object.result.data && object.result.data.output_url;
+      if (typeof output === "string" && /^https:\/\//.test(output)) {
+        ["outputUrl", "output_url", "imageUrl", "image_url", "url"].forEach(function (key) { object[key] = output; });
+        object.status = 200;
+        text = JSON.stringify(object);
+      }
+    }
     return { response: { status: 200, headers: {
       "Content-Type": streaming ? "text/event-stream; charset=utf-8" : "application/json; charset=utf-8",
       "Access-Control-Allow-Origin": "*",
@@ -151,7 +162,7 @@
     var profile = config.response_profile === "minimal" ? "minimal" : "legacy";
     var began = Date.now(), status = null, marker = false, code = null, kind = null, transport = null;
     function saveReturn(state) {
-      var value = { build: "20261207_m0_m1_25", state: state, recorded_at: new Date().toISOString(),
+      var value = { build: "20261207_m0_m1_27", state: state, recorded_at: new Date().toISOString(),
         response_protocol: nativeAccept === "event_stream" ? "sse" : "json",
         transport: "http_client", profile: profile, received: receipt.received, http_status: status,
         backend_marker: marker, observer_seen: false, error_code: code,
